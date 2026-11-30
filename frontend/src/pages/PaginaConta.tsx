@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import CabecalhoPagina from '../components/CabecalhoPagina'
 import EstadoRequisicao from '../components/EstadoRequisicao'
+import ResumoPontos from '../components/ResumoPontos'
 import { useFetch } from '../hooks/useFetch'
 import { buscarConta } from '../services/contaService'
 
@@ -13,6 +14,18 @@ interface Atalho {
 
 const ATALHOS: Atalho[] = [
   {
+    caminho: '/conta/missoes',
+    titulo: 'Minhas missões',
+    descricao: 'Acompanhar as missões concluídas e o resultado da análise.',
+    icone: 'fa-list-check',
+  },
+  {
+    caminho: '/conta/extrato',
+    titulo: 'Extrato',
+    descricao: 'Ver cada ponto que entrou ou saiu da sua conta.',
+    icone: 'fa-receipt',
+  },
+  {
     caminho: '/conta/perfil',
     titulo: 'Meu perfil',
     descricao: 'Alterar o nome, trocar a senha ou excluir a conta.',
@@ -21,13 +34,12 @@ const ATALHOS: Atalho[] = [
   {
     caminho: '/missoes',
     titulo: 'Missões',
-    descricao: 'Conhecer as missões sustentáveis do Zyra.',
+    descricao: 'Escolher uma missão sustentável e ganhar pontos.',
     icone: 'fa-leaf',
   },
 ]
 
-// área do usuário logado (/conta): boas-vindas com o nome e atalhos
-// os números (saldo, pontos em análise) entram quando houver missões realizadas e resgates
+// área do usuário logado (/conta): boas-vindas com o nome, saldo, pontos em análise e atalhos
 function PaginaConta() {
   // buscarConta é definida fora do componente, então é estável para o useFetch
   const { dados: conta, carregando, erro, recarregar } = useFetch(buscarConta)
@@ -46,8 +58,10 @@ function PaginaConta() {
       >
         <CabecalhoPagina
           titulo={`Olá, ${conta?.nome ?? ''}!`}
-          descricao="Esta é a sua área no Zyra. Em breve você vai acompanhar aqui suas missões e seus pontos."
+          descricao="Esta é a sua área no Zyra: acompanhe seus pontos e suas missões."
         />
+
+        {conta && <ResumoPontos saldo={conta.saldo} pontosEmAnalise={conta.pontosEmAnalise} />}
 
         <ul className="mx-auto grid max-w-[76rem] gap-[2.4rem] tablet:grid-cols-2">
           {ATALHOS.map((atalho) => (

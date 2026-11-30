@@ -18,8 +18,11 @@ import PaginaCriarConta from './pages/PaginaCriarConta'
 import PaginaPrivacidade from './pages/PaginaPrivacidade'
 import PaginaAdmin from './pages/PaginaAdmin'
 import PaginaMissoesAdmin from './pages/PaginaMissoesAdmin'
+import PaginaRealizacoesAdmin from './pages/PaginaRealizacoesAdmin'
 import PaginaConta from './pages/PaginaConta'
 import PaginaPerfil from './pages/PaginaPerfil'
+import PaginaMinhasMissoes from './pages/PaginaMinhasMissoes'
+import PaginaExtrato from './pages/PaginaExtrato'
 import PaginaContatosAdmin from './pages/PaginaContatosAdmin'
 import RotaAdmin from './components/RotaAdmin'
 import RotaUsuario from './components/RotaUsuario'
@@ -58,6 +61,7 @@ const router = createBrowserRouter([
           { path: 'admin/missoes', element: <PaginaMissoesAdmin /> },
           { path: 'admin/missoes/nova', element: <PaginaCadastroMissao /> },
           { path: 'admin/missoes/:id/editar', element: <PaginaEdicaoMissao /> },
+          { path: 'admin/realizacoes', element: <PaginaRealizacoesAdmin /> },
           { path: 'admin/contatos', element: <PaginaContatosAdmin /> },
         ],
       },
@@ -67,6 +71,8 @@ const router = createBrowserRouter([
         children: [
           { path: 'conta', element: <PaginaConta /> },
           { path: 'conta/perfil', element: <PaginaPerfil /> },
+          { path: 'conta/missoes', element: <PaginaMinhasMissoes /> },
+          { path: 'conta/extrato', element: <PaginaExtrato /> },
         ],
       },
     ],

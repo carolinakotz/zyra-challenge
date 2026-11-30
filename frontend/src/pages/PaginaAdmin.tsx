@@ -22,6 +22,12 @@ const AREAS: AreaAdmin[] = [
     icone: 'fa-circle-plus',
   },
   {
+    caminho: '/admin/realizacoes',
+    titulo: 'Realizações',
+    descricao: 'Aprovar ou recusar as missões manuais enviadas pelos usuários.',
+    icone: 'fa-clipboard-check',
+  },
+  {
     caminho: '/admin/contatos',
     titulo: 'Mensagens de contato',
     descricao: 'Ler e excluir as mensagens enviadas pelo site.',
@@ -38,7 +44,7 @@ function PaginaAdmin() {
     >
       <CabecalhoPagina titulo="Painel admin:" descricao="Escolha uma área para administrar." />
 
-      <ul className="mx-auto grid max-w-[100rem] gap-[2.4rem] tablet:grid-cols-3">
+      <ul className="mx-auto grid max-w-[100rem] gap-[2.4rem] tablet:grid-cols-2">
         {AREAS.map((area) => (
           <li key={area.caminho}>
             <Link

@@ -152,6 +152,66 @@ e `FREQUENCIA` (`UNICA`/`DIARIA`/`SEMANAL`, enum `FrequenciaMissao`).
   `GET /missoes/{id}`: para o padrão `{id}`, a palavra `todas` é só mais um id.
 - Missões não são apagadas para sumir do catálogo: são **desativadas**.
 - Valor inválido em `validacao` ou `frequencia` no JSON → 400 (corpo inválido).
+- `DELETE /missoes/{id}` com realizações → 409 `"Esta missão tem realizações e não pode ser excluída. Desative-a."`
+  (a FK de `ZYRA2_REALIZACAO` também impede).
+
+## Realizações e extrato de pontos
+
+Tabelas: `ZYRA2_REALIZACAO` (cada vez que alguém conclui uma missão; status `PENDENTE`/`APROVADA`/`RECUSADA`/
+`CANCELADA`) e `ZYRA2_MOVIMENTO_PONTOS` (o extrato; tipo `CREDITO`/`DEBITO`/`ESTORNO`, pontos sempre > 0).
+Datas gravadas pelo backend em **UTC** (`LocalDateTime` em UTC; sai no JSON como `Instant`, com `Z`).
+
+| Endpoint                          | Quem    | Observação |
+|-----------------------------------|---------|------------|
+| `POST /missoes/{id}/realizacoes`  | usuário | Corpo `RealizacaoEntradaDTO` (**só `comprovante`**). 201 com `RealizacaoSaidaDTO`, sem `Location`. 30 por hora por IP |
+| `GET /conta/realizacoes`          | usuário | `?status=&pagina=&tamanho=`; do usuário do token, mais recentes primeiro |
+| `GET /conta/extrato`              | usuário | `?pagina=&tamanho=`; mais recentes primeiro |
+| `GET /conta`                      | usuário | Traz também `saldo` e `pontosEmAnalise` |
+
+**Regras invioláveis:**
+
+- **Pontos nunca vêm do front.** Nenhum DTO de entrada tem pontos, saldo ou status. A realização guarda uma
+  **cópia** dos pontos da missão no momento do envio (mudar a pontuação depois não afeta as já enviadas).
+- **O extrato é um livro-razão.** O `MovimentoPontosDAO` só insere e lê; movimentos nunca são alterados nem
+  apagados. Correções viram novos movimentos (estorno). **Saldo** = soma de `CREDITO` e `ESTORNO` menos `DEBITO`;
+  não existe coluna de saldo.
+- `UNIQUE (ID_REALIZACAO)` no extrato: uma realização credita no máximo uma vez.
+- Unicidade com coluna que pode ser nula: no Oracle, `UNIQUE (A, B)` considera repetidas as linhas com `A` nulo e
+  o mesmo `B`. Para "no máximo um débito e um estorno por resgate", o extrato usa um índice único com `CASE`
+  (`ZYRA2_UX_MOVIMENTO_RESGATE_TIPO`), que ignora as linhas sem resgate.
+- Admin não realiza missões (403).
+
+**Ordem das conferências no `RealizacaoBO.realizar`** (`@Transactional`):
+
+1. Trava a linha do usuário (`UsuarioDAO.travarPorId`).
+2. Missão existe e está ativa → senão 404 `"Missão não encontrada."`.
+3. Comprovante (só missão `MANUAL`): de 10 a 300 caracteres → senão 400. Na `AUTOMATICA`, é ignorado.
+4. Frequência no fuso de São Paulo (`UNICA`: nunca; `DIARIA`: hoje; `SEMANAL`: segunda a domingo) → senão 409.
+   Contam só realizações `PENDENTE` e `APROVADA`.
+5. Pontos copiados da conquista da missão e **limite diário** de `LIMITE_DIARIO_PONTOS` (1.000), somando pendentes e
+   aprovadas enviadas hoje + esta → senão 409.
+6. Grava: `AUTOMATICA` → `APROVADA` + `CREDITO` no extrato; `MANUAL` → `PENDENTE`, sem crédito.
+
+"Hoje" e "nesta semana": o BO calcula em Java o início e o fim do período em `America/Sao_Paulo`, converte para UTC
+e passa os dois instantes como parâmetros (intervalo `[início, fim)`).
+
+**Avaliação pelo admin** (só `ADMIN`; `/realizacoes` e `/realizacoes/**` no `SegurancaConfig`):
+
+| Endpoint                          | Observação |
+|-----------------------------------|------------|
+| `GET /realizacoes`                | `?status=` (padrão `PENDENTE`), `pagina`, `tamanho`; **mais antigas primeiro**. `RealizacaoAdminSaidaDTO` traz o **nome** do usuário, nunca o e-mail. O total do filtro vai no header `X-Total-Count` (o corpo continua um array simples) |
+| `PUT /realizacoes/{id}/aprovacao` | 200; `APROVADA` + crédito no extrato |
+| `PUT /realizacoes/{id}/recusa`    | Corpo `{"motivo": "..."}` (5 a 300); 200; `RECUSADA`, sem crédito |
+
+Aprovar e recusar (`@Transactional`): busca a realização (404 `"Realização não encontrada."`) → trava o usuário
+**dono** dela → **lê a realização de novo** → não está `PENDENTE` → 409 `"Esta realização já foi avaliada."` → grava
+status, avaliador (`UsuarioAtual`) e data com `UPDATE ... WHERE STATUS = 'PENDENTE'` (0 linhas → 409) → na aprovação,
+crédito no extrato (o `UNIQUE` do `ID_REALIZACAO` é a última garantia). O limite diário **não** é conferido na
+aprovação (já foi no envio). Headers que o frontend precisa ler (`Location`, `X-Total-Count`) ficam no
+`Access-Control-Expose-Headers` do `CorsFilter`.
+
+**Exclusão de conta** (`ContaBO.excluir`, `@Transactional`): trava o usuário → confere a senha → realizações
+pendentes viram `CANCELADA` → todos os comprovantes são apagados → anonimização. O extrato continua existindo.
 
 ## Convenções de nomes
 

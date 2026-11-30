@@ -52,6 +52,11 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private static final int EXCLUSAO_CONTA_MAXIMO = 5;
     private static final Duration EXCLUSAO_CONTA_JANELA = Duration.ofMinutes(15);
 
+    // concluir missões: uma pessoa real não conclui mais que isso. Os pontos já ficam protegidos
+    // pela frequência e pelo limite diário (por usuário); este limite protege o servidor contra robôs
+    private static final int REALIZACAO_MAXIMO = 30;
+    private static final Duration REALIZACAO_JANELA = Duration.ofHours(1);
+
     private static final int LOGIN_MAXIMO = 5;
     private static final Duration LOGIN_JANELA = Duration.ofMinutes(15);
 
@@ -80,6 +85,7 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
         CADASTRO(CADASTRO_MAXIMO, CADASTRO_JANELA),
         TROCA_SENHA(TROCA_SENHA_MAXIMO, TROCA_SENHA_JANELA),
         EXCLUSAO_CONTA(EXCLUSAO_CONTA_MAXIMO, EXCLUSAO_CONTA_JANELA),
+        REALIZACAO(REALIZACAO_MAXIMO, REALIZACAO_JANELA),
         LOGIN(LOGIN_MAXIMO, LOGIN_JANELA),
         ESCRITA(ESCRITA_MAXIMO, ESCRITA_JANELA),
         LEITURA(LEITURA_MAXIMO, LEITURA_JANELA);
@@ -157,6 +163,10 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 if (caminho.equals("/usuarios")) {
                     return Regra.CADASTRO;
                 }
+                // POST /missoes/{id}/realizacoes
+                if (caminho.matches("/missoes/[^/]+/realizacoes")) {
+                    return Regra.REALIZACAO;
+                }
                 if (caminho.equals("/conta/exclusao")) {
                     return Regra.EXCLUSAO_CONTA;
                 }
@@ -176,7 +186,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 if (caminho.equals("/conta")) {
                     return Regra.ESCRITA;
                 }
-                if (caminho.startsWith("/missoes/") || caminho.startsWith("/contatos/")) {
+                // aprovar e recusar realizações (PUT /realizacoes/{id}/...) também são escrita do admin
+                if (caminho.startsWith("/missoes/") || caminho.startsWith("/contatos/")
+                        || caminho.startsWith("/realizacoes/")) {
                     return Regra.ESCRITA;
                 }
                 return null;

@@ -1,5 +1,7 @@
 package br.com.zyra.bo;
 
+import br.com.zyra.dao.MovimentoPontosDAO;
+import br.com.zyra.dao.RealizacaoDAO;
 import br.com.zyra.dao.UsuarioDAO;
 import br.com.zyra.dto.ContaEntradaDTO;
 import br.com.zyra.dto.ContaSaidaDTO;
@@ -11,6 +13,7 @@ import br.com.zyra.model.Usuario;
 import br.com.zyra.seguranca.UsuarioAtual;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 
@@ -36,11 +39,16 @@ public class ContaBO {
     private static final String SENHA_HASH_ANONIMA = "CONTA-EXCLUIDA";
 
     private final UsuarioDAO usuarioDAO;
+    private final RealizacaoDAO realizacaoDAO;
+    private final MovimentoPontosDAO movimentoPontosDAO;
     private final UsuarioAtual usuarioAtual;
     private final PasswordEncoder passwordEncoder;
 
-    public ContaBO(UsuarioDAO usuarioDAO, UsuarioAtual usuarioAtual, PasswordEncoder passwordEncoder) {
+    public ContaBO(UsuarioDAO usuarioDAO, RealizacaoDAO realizacaoDAO, MovimentoPontosDAO movimentoPontosDAO,
+                   UsuarioAtual usuarioAtual, PasswordEncoder passwordEncoder) {
         this.usuarioDAO = usuarioDAO;
+        this.realizacaoDAO = realizacaoDAO;
+        this.movimentoPontosDAO = movimentoPontosDAO;
         this.usuarioAtual = usuarioAtual;
         this.passwordEncoder = passwordEncoder;
     }
@@ -78,14 +86,24 @@ public class ContaBO {
         usuarioDAO.atualizarSenha(usuario.getIdUsuario(), passwordEncoder.encode(novaSenha));
     }
 
-    // exclusão pela própria pessoa (LGPD): os dados pessoais são trocados por valores anônimos
-    // e a conta passa a EXCLUIDO. Depois disso, o token atual recebe 401 (UsuarioAtivoFilter),
-    // o login com o e-mail antigo falha e o e-mail fica livre para um cadastro novo
+    // exclusão pela própria pessoa (LGPD), numa transação só (grava em duas tabelas):
+    //   trava o usuário -> confere a senha -> cancela as realizações pendentes -> apaga todos os
+    //   comprovantes (podem ter dados pessoais) -> troca os dados pessoais por valores anônimos (EXCLUIDO)
+    // o extrato não muda: continua existindo, ligado a uma conta que não identifica mais ninguém.
+    // depois disso, o token atual recebe 401 (UsuarioAtivoFilter), o login com o e-mail antigo falha
+    // e o e-mail fica livre para um cadastro novo
+    @Transactional
     public void excluir(ExclusaoContaEntradaDTO dto) {
+        Long id = usuarioAtual.idUsuario();
+        // mexe nas realizações do usuário: trava a linha dele, como toda operação com pontos e realizações
+        if (!usuarioDAO.travarPorId(id)) {
+            throw new RecursoNaoEncontradoException("Conta não encontrada.");
+        }
         Usuario usuario = buscarUsuarioLogado();
         conferirSenha(dto == null ? null : dto.senha(), usuario);
 
-        Long id = usuario.getIdUsuario();
+        realizacaoDAO.cancelarPendentes(id);
+        realizacaoDAO.apagarComprovantes(id);
         usuarioDAO.anonimizar(id, NOME_ANONIMO, String.format(EMAIL_ANONIMO, id), SENHA_HASH_ANONIMA);
     }
 
@@ -104,10 +122,14 @@ public class ContaBO {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Conta não encontrada."));
     }
 
+    // saldo e pontos em análise são sempre calculados aqui, a partir do banco (nunca vêm do front)
     private ContaSaidaDTO converterParaDTO(Usuario usuario) {
+        Long id = usuario.getIdUsuario();
         return new ContaSaidaDTO(
                 usuario.getNome(),
                 usuario.getEmail(),
-                usuario.getDataCriacao() == null ? null : usuario.getDataCriacao().toLocalDate());
+                usuario.getDataCriacao() == null ? null : usuario.getDataCriacao().toLocalDate(),
+                movimentoPontosDAO.calcularSaldo(id),
+                realizacaoDAO.somarPontosPendentes(id));
     }
 }

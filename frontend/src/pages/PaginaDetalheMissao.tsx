@@ -6,6 +6,7 @@ import { ErroApi } from '../services/api'
 import { buscarMissao, excluirMissao } from '../services/missaoService'
 import BotaoPrimario from '../components/BotaoPrimario'
 import BotaoVoltar from '../components/BotaoVoltar'
+import ConcluirMissao from '../components/ConcluirMissao'
 import EstadoRequisicao from '../components/EstadoRequisicao'
 import MensagemRetorno from '../components/MensagemRetorno'
 import { converterId } from '../utils/converterId'
@@ -16,8 +17,11 @@ import type { AvisoNavegacao, DestinoLogin } from '../types/navegacao'
 
 function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
   const navigate = useNavigate()
-  // Editar e Excluir só aparecem para o admin (o backend bloqueia os outros de qualquer jeito)
-  const { ehAdmin } = useSessao()
+  // Editar e Excluir só aparecem para o admin; "Concluir missão" só para o usuário;
+  // o visitante vê "Participar" (o backend bloqueia cada perfil de qualquer jeito)
+  const { sessao, ehAdmin, ehUsuario } = useSessao()
+  // visitante que clica em "Participar" volta para esta missão depois do login
+  const destinoParticipar: DestinoLogin = { de: `/missoes/${missao.id}` }
   // estado próprio da exclusão: separado do erro do useFetch, que é o erro da busca
   const [excluindo, setExcluindo] = useState(false)
   const [erroExclusao, setErroExclusao] = useState<string | null>(null)
@@ -99,9 +103,17 @@ function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
         </p>
       )}
 
+      {/* usuário logado: concluir a missão (admin não realiza missões) */}
+      {ehUsuario && <ConcluirMissao missao={missao} />}
+
       {erroExclusao && <MensagemRetorno tipo="erro" texto={erroExclusao} />}
 
       <div className="flex flex-col items-center gap-[1.6rem] mobile-lg:flex-row">
+        {sessao === null && (
+          <BotaoPrimario to="/entrar" state={destinoParticipar}>
+            Participar
+          </BotaoPrimario>
+        )}
         <BotaoPrimario to="/missoes">Ver todas as missões</BotaoPrimario>
         {ehAdmin && (
           <>

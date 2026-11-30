@@ -43,6 +43,15 @@ async function lerMensagemErro(resposta: Response): Promise<string> {
 
 // faz a chamada à API e devolve o corpo já convertido para o tipo T
 async function requisitar<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+  const { corpo } = await requisitarComResposta<T>(caminho, opcoes)
+  return corpo
+}
+
+// igual ao requisitar, mas devolve também a Response, para quem precisa ler um header (ex.: X-Total-Count)
+async function requisitarComResposta<T>(
+  caminho: string,
+  opcoes: RequestInit = {},
+): Promise<{ corpo: T; resposta: Response }> {
   let resposta: Response
 
   const headers = new Headers(opcoes.headers)
@@ -79,15 +88,29 @@ async function requisitar<T>(caminho: string, opcoes: RequestInit = {}): Promise
 
   // 204 No Content não tem corpo; chamar .json() aqui quebraria
   if (resposta.status === 204) {
-    return undefined as T
+    return { corpo: undefined as T, resposta }
   }
 
-  return (await resposta.json()) as T
+  return { corpo: (await resposta.json()) as T, resposta }
 }
 
 // GET (signal opcional, para poder cancelar a busca)
 export function obter<T>(caminho: string, signal?: AbortSignal): Promise<T> {
   return requisitar<T>(caminho, { signal })
+}
+
+// lista com o total de itens do filtro, que a API manda no header X-Total-Count
+// (a lista em si é um array simples, como nas outras rotas)
+export interface ListaComTotal<T> {
+  itens: T[]
+  total: number
+}
+
+// GET de uma lista que informa o total; header ausente ou inválido vira o tamanho da própria lista
+export async function obterComTotal<T>(caminho: string, signal?: AbortSignal): Promise<ListaComTotal<T>> {
+  const { corpo, resposta } = await requisitarComResposta<T[]>(caminho, { signal })
+  const total = Number(resposta.headers.get('X-Total-Count'))
+  return { itens: corpo, total: Number.isInteger(total) && total >= 0 ? total : corpo.length }
 }
 
 // POST (cadastro) ou PUT (edição), com corpo em JSON

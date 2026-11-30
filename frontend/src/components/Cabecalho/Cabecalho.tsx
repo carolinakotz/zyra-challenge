@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
+import { useSaldo } from '../../hooks/useSaldo'
 import { useSessao } from '../../hooks/useSessao'
 import type { Perfil } from '../../types/autenticacao'
 import type { AvisoNavegacao, LinkNavegacao } from '../../types/navegacao'
@@ -40,7 +41,9 @@ function classeLink({ isActive }: { isActive: boolean }) {
 // cabeçalho fixo no topo: links em linha no desktop; menu hambúrguer no celular e no tablet
 function Cabecalho() {
   const [menuAberto, setMenuAberto] = useState(false)
-  const { sessao, sair } = useSessao()
+  const { sessao, ehUsuario, sair } = useSessao()
+  // saldo de pontos do usuário (null para visitante, admin ou enquanto carrega)
+  const saldo = useSaldo(ehUsuario)
   const navigate = useNavigate()
 
   // com o menu aberto, Esc fecha
@@ -110,7 +113,7 @@ function Cabecalho() {
         id="menu-principal"
         aria-label="Navegação principal"
         className={`absolute top-full left-0 w-full overflow-hidden border-b border-separator-light bg-bg shadow-lg transition-[max-height,opacity] duration-300 ${
-          menuAberto ? 'max-h-[48rem] opacity-100' : 'pointer-events-none max-h-0 opacity-0'
+          menuAberto ? 'max-h-[56rem] opacity-100' : 'pointer-events-none max-h-0 opacity-0'
         } desktop:pointer-events-auto desktop:static desktop:max-h-none desktop:w-auto desktop:overflow-visible desktop:border-none desktop:opacity-100 desktop:shadow-none`}
       >
         <ul className="flex flex-col desktop:flex-row desktop:items-center desktop:gap-[4rem]">
@@ -145,6 +148,21 @@ function Cabecalho() {
               </NavLink>
             </li>
           ))}
+
+          {/* saldo do usuário: leva ao extrato */}
+          {saldo !== null && (
+            <li className="w-full border-b border-separator-light desktop:w-auto desktop:border-none">
+              <NavLink
+                to="/conta/extrato"
+                onClick={() => setMenuAberto(false)}
+                aria-label={`Saldo: ${saldo} pontos. Ver extrato`}
+                className={classeLink}
+              >
+                <i className="fa-solid fa-coins mr-[0.6rem] text-hover" aria-hidden="true" />
+                {saldo} pts
+              </NavLink>
+            </li>
+          )}
 
           {/* só com sessão ativa (usuário ou admin) */}
           {sessao && (

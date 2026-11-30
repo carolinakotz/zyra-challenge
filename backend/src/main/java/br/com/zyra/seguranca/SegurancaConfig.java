@@ -96,11 +96,15 @@ public class SegurancaConfig {
                         // só usuário: área da própria conta. Admin recebe 403 (contas de admin
                         // não realizam missões nem resgatam pontos)
                         .requestMatchers("/conta", "/conta/**").hasRole(USUARIO)
+                        // concluir uma missão: só usuário (admin não realiza missões, para não aprovar as próprias)
+                        .requestMatchers(HttpMethod.POST, "/missoes/{id}/realizacoes").hasRole(USUARIO)
 
                         // só admin
                         .requestMatchers(HttpMethod.POST, "/missoes").hasRole(ADMIN)
                         .requestMatchers(HttpMethod.PUT, "/missoes/{id}", "/missoes/{id}/ativacao").hasRole(ADMIN)
                         .requestMatchers(HttpMethod.DELETE, "/missoes/{id}").hasRole(ADMIN)
+                        // fila de realizações, aprovação e recusa
+                        .requestMatchers("/realizacoes", "/realizacoes/**").hasRole(ADMIN)
                         // leitura e exclusão de contatos (GET /contatos, GET e DELETE /contatos/{id})
                         .requestMatchers("/contatos", "/contatos/**").hasRole(ADMIN)
 
