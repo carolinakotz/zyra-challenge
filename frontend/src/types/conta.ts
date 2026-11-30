@@ -1,0 +1,27 @@
+// espelham os records do backend (br.com.zyra.dto)
+// os nomes dos campos são o contrato JSON: não renomear
+// nenhuma rota de /conta recebe id: a conta é sempre a do token
+
+// o que a API devolve no GET /conta e no PUT /conta
+// dataCadastro vem só com a data, no formato "2026-11-30"
+export interface ContaSaidaDTO {
+  nome: string
+  email: string
+  dataCadastro: string
+}
+
+// o que o frontend envia no PUT /conta (só o nome pode mudar)
+export interface ContaEntradaDTO {
+  nome: string
+}
+
+// o que o frontend envia no PUT /conta/senha
+export interface SenhaEntradaDTO {
+  senhaAtual: string
+  novaSenha: string
+}
+
+// o que o frontend envia no POST /conta/exclusao
+export interface ExclusaoContaEntradaDTO {
+  senha: string
+}

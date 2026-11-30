@@ -106,6 +106,68 @@ public class UsuarioDAO {
         }
     }
 
+    // Optional vazio quando o id não existe
+    public Optional<Usuario> buscarPorId(Long idUsuario) {
+        String sql = "SELECT " + COLUNAS + " FROM ZYRA2_USUARIO WHERE ID_USUARIO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, idUsuario);
+            try (ResultSet resultado = comando.executeQuery()) {
+                if (resultado.next()) {
+                    return Optional.of(converter(resultado));
+                }
+                return Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao buscar o usuário.", e);
+        }
+    }
+
+    // troca o nome e marca a data da alteração; false indica que o id não existe
+    public boolean atualizarNome(Long idUsuario, String nome) {
+        String sql = "UPDATE ZYRA2_USUARIO SET NOME = ?, DATA_ATUALIZACAO = SYSTIMESTAMP WHERE ID_USUARIO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, nome);
+            comando.setLong(2, idUsuario);
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao atualizar o nome do usuário.", e);
+        }
+    }
+
+    // troca a senha (já como hash BCrypt) e marca a data da alteração; false indica que o id não existe
+    public boolean atualizarSenha(Long idUsuario, String senhaHash) {
+        String sql = "UPDATE ZYRA2_USUARIO SET SENHA_HASH = ?, DATA_ATUALIZACAO = SYSTIMESTAMP WHERE ID_USUARIO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, senhaHash);
+            comando.setLong(2, idUsuario);
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao atualizar a senha do usuário.", e);
+        }
+    }
+
+    // exclusão da conta pela própria pessoa: troca os dados pessoais pelos valores anônimos
+    // que o BO informa e marca a conta como EXCLUIDO. A linha continua existindo (sem identificar
+    // ninguém) para manter o histórico do programa. false indica que o id não existe
+    public boolean anonimizar(Long idUsuario, String nome, String email, String senhaHash) {
+        String sql = "UPDATE ZYRA2_USUARIO SET NOME = ?, EMAIL = ?, SENHA_HASH = ?, STATUS = ?, "
+                + "DATA_ATUALIZACAO = SYSTIMESTAMP WHERE ID_USUARIO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, nome);
+            comando.setString(2, email);
+            comando.setString(3, senhaHash);
+            comando.setString(4, StatusConta.EXCLUIDO.name());
+            comando.setLong(5, idUsuario);
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao excluir a conta.", e);
+        }
+    }
+
     // true se o e-mail já está cadastrado (o BO confere antes de gastar tempo com o BCrypt)
     public boolean existePorEmail(String email) {
         String sql = "SELECT COUNT(*) FROM ZYRA2_USUARIO WHERE EMAIL = ?";

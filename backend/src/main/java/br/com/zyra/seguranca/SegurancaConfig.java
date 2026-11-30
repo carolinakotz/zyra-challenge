@@ -56,6 +56,7 @@ public class SegurancaConfig {
     static final String MENSAGEM_500 = "Não foi possível acessar os dados no momento. Tente novamente mais tarde.";
 
     private static final String ADMIN = "ADMIN";
+    private static final String USUARIO = "USUARIO";
 
     @Bean
     public SecurityFilterChain filtroSeguranca(HttpSecurity http, UsuarioDAO usuarioDAO) throws Exception {
@@ -85,6 +86,10 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.POST, "/autenticacao/login").permitAll()
                         // criar conta; o perfil é sempre USUARIO (definido no UsuarioBO)
                         .requestMatchers(HttpMethod.POST, "/usuarios").permitAll()
+
+                        // só usuário: área da própria conta. Admin recebe 403 (contas de admin
+                        // não realizam missões nem resgatam pontos)
+                        .requestMatchers("/conta", "/conta/**").hasRole(USUARIO)
 
                         // só admin
                         .requestMatchers(HttpMethod.POST, "/missoes").hasRole(ADMIN)

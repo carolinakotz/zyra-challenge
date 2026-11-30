@@ -42,6 +42,11 @@ public class UsuarioBO {
         validar(dto);
 
         String email = AutenticacaoBO.normalizarEmail(dto.email());
+        // domínio usado nos e-mails das contas excluídas: se alguém cadastrasse
+        // "excluido-5@zyra.invalid", a exclusão da conta 5 esbarraria no UNIQUE do e-mail
+        if (email.endsWith(ContaBO.DOMINIO_RESERVADO)) {
+            throw new RegraNegocioException("Informe um e-mail válido.");
+        }
         if (usuarioDAO.existePorEmail(email)) {
             throw new ConflitoException(UsuarioDAO.MENSAGEM_EMAIL_CADASTRADO);
         }

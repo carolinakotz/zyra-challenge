@@ -111,6 +111,29 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 - Responde **201 com o mesmo `LoginSaidaDTO` do login**: a pessoa já entra logada. Exceção à regra do
   header `Location`: não há URL do usuário para apontar (o próprio usuário lê a conta em `/conta`).
 
+### Área do usuário (`/conta`)
+
+Só perfil `USUARIO` (`/conta` e `/conta/**` no `SegurancaConfig`); admin recebe 403. **Nenhuma rota recebe
+id**: o `ContaBO` sempre usa o id do `UsuarioAtual`.
+
+| Endpoint               | Corpo                         | Resposta | Observação |
+|------------------------|-------------------------------|----------|------------|
+| `GET /conta`           | —                             | 200 `ContaSaidaDTO` (`nome`, `email`, `dataCadastro` só com a data) | |
+| `PUT /conta`           | `ContaEntradaDTO` (`nome`)    | 200 `ContaSaidaDTO` | Só o nome muda; o e-mail é o login |
+| `PUT /conta/senha`     | `SenhaEntradaDTO` (`senhaAtual`, `novaSenha`) | 204 | Senha atual errada → 400 `"A senha atual está incorreta."`. 5 a cada 15 min por IP |
+| `POST /conta/exclusao` | `ExclusaoContaEntradaDTO` (`senha`) | 204 | Senha errada → 400. 5 a cada 15 min por IP |
+
+Exclusão da conta = **anonimização** (a linha continua existindo, sem identificar a pessoa):
+
+| Coluna       | Novo valor |
+|--------------|------------|
+| `NOME`       | `Conta excluída` |
+| `EMAIL`      | `excluido-<id>@zyra.invalid` (mantém o `UNIQUE` e libera o e-mail para um novo cadastro) |
+| `SENHA_HASH` | `CONTA-EXCLUIDA` (não é um hash BCrypt: nenhuma senha confere) |
+| `STATUS`     | `EXCLUIDO` (o token antigo passa a receber 401 no `UsuarioAtivoFilter`) |
+
+O domínio `@zyra.invalid` é reservado: o cadastro recusa e-mails com ele (`ContaBO.DOMINIO_RESERVADO`).
+
 ## Convenções de nomes
 
 Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` da raiz).

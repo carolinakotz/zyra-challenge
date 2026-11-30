@@ -18,6 +18,7 @@ import PaginaCriarConta from './pages/PaginaCriarConta'
 import PaginaPrivacidade from './pages/PaginaPrivacidade'
 import PaginaAdmin from './pages/PaginaAdmin'
 import PaginaConta from './pages/PaginaConta'
+import PaginaPerfil from './pages/PaginaPerfil'
 import PaginaContatosAdmin from './pages/PaginaContatosAdmin'
 import RotaAdmin from './components/RotaAdmin'
 import RotaUsuario from './components/RotaUsuario'
@@ -59,7 +60,10 @@ const router = createBrowserRouter([
       // só para usuário logado: sem sessão, o RotaUsuario manda para o /entrar; admin vai para /admin
       {
         element: <RotaUsuario />,
-        children: [{ path: 'conta', element: <PaginaConta /> }],
+        children: [
+          { path: 'conta', element: <PaginaConta /> },
+          { path: 'conta/perfil', element: <PaginaPerfil /> },
+        ],
       },
     ],
   },

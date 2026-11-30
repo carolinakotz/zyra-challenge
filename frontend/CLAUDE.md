@@ -165,6 +165,12 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   (usuário → `/conta`, admin → `/admin`).
 - Depois do login ou do cadastro, `destinoAposLogin(state, perfil)` volta para a página de origem se o perfil
   puder abri-la; senão, usuário vai para `/conta` e admin para `/admin`.
+- Área do usuário: `/conta` (boas-vindas com o nome e atalhos) e `/conta/perfil` (dados, troca de senha e
+  "Excluir minha conta" com confirmação por senha). Nenhuma chamada de `contaService` envia id.
+- Depois de excluir a conta: navegar para `/` com um `AvisoNavegacao` e só então limpar a sessão
+  (`sair()`), para o `RotaUsuario` não mandar para o `/entrar`. A `PaginaInicio` mostra o aviso.
+- Datas só com dia (`"2026-11-30"`) são formatadas com `formatarData` (`utils/`), sem `new Date()`,
+  que mudaria o dia por causa do fuso.
 - Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";
   admin, "Painel admin" e "Sair".
 
