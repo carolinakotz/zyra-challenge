@@ -141,6 +141,8 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Missão não encontrada (404) ou id inválido no endereço: voltar para `/missoes` com
   `avisoMissaoNaoEncontrada(id)` (`utils/`), como no original. Não mostrar o erro na própria página.
 - Carregando, erro e vazio: `EstadoRequisicao` (ícone centralizado + texto + "Tentar novamente").
+- Campo de senha: `CampoTexto` com `type="password"` já traz o botão de olho ("Mostrar senha" / "Ocultar
+  senha"). A senha começa escondida e volta a ficar escondida quando o formulário é enviado.
 - Formulários: `CampoTexto` / `CampoTextarea` com `react-hook-form`, linha `separator-light` e botão verde
   de largura total (`bg-card-green`, `shadow-botao-verde`). Limites de tamanho iguais aos DTOs do backend.
 
