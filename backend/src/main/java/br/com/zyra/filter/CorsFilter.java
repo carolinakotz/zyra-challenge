@@ -59,8 +59,8 @@ public class CorsFilter extends OncePerRequestFilter {
             response.setHeader("Access-Control-Allow-Origin", origem);
             response.setHeader("Access-Control-Allow-Methods", METODOS_PERMITIDOS);
             response.setHeader("Access-Control-Allow-Headers", HEADERS_PERMITIDOS);
-            // deixa o JavaScript do frontend ler o header Location devolvido pelo POST
-            response.setHeader("Access-Control-Expose-Headers", "Location");
+            // deixa o JavaScript do frontend ler o header Location (POST) e o X-Total-Count (total das listas)
+            response.setHeader("Access-Control-Expose-Headers", "Location, X-Total-Count");
             response.setHeader("Access-Control-Max-Age", TEMPO_CACHE_PREFLIGHT);
         }
 

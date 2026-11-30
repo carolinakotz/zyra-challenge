@@ -18,6 +18,7 @@ import PaginaCriarConta from './pages/PaginaCriarConta'
 import PaginaPrivacidade from './pages/PaginaPrivacidade'
 import PaginaAdmin from './pages/PaginaAdmin'
 import PaginaMissoesAdmin from './pages/PaginaMissoesAdmin'
+import PaginaRealizacoesAdmin from './pages/PaginaRealizacoesAdmin'
 import PaginaConta from './pages/PaginaConta'
 import PaginaPerfil from './pages/PaginaPerfil'
 import PaginaMinhasMissoes from './pages/PaginaMinhasMissoes'
@@ -60,6 +61,7 @@ const router = createBrowserRouter([
           { path: 'admin/missoes', element: <PaginaMissoesAdmin /> },
           { path: 'admin/missoes/nova', element: <PaginaCadastroMissao /> },
           { path: 'admin/missoes/:id/editar', element: <PaginaEdicaoMissao /> },
+          { path: 'admin/realizacoes', element: <PaginaRealizacoesAdmin /> },
           { path: 'admin/contatos', element: <PaginaContatosAdmin /> },
         ],
       },

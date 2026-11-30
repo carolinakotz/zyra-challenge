@@ -26,6 +26,25 @@ export interface RealizacaoSaidaDTO {
   dataAvaliacao: string | null
 }
 
+// uma realização na fila de avaliação do admin: tem o NOME de quem enviou, nunca o e-mail
+export interface RealizacaoAdminSaidaDTO {
+  idRealizacao: number
+  idMissao: number
+  nomeMissao: string
+  nomeUsuario: string
+  pontos: number
+  status: StatusRealizacao
+  comprovante: string | null
+  motivoRecusa: string | null
+  dataEnvio: string
+  dataAvaliacao: string | null
+}
+
+// o que o admin envia no PUT /realizacoes/{id}/recusa (de 5 a 300 caracteres)
+export interface RecusaEntradaDTO {
+  motivo: string
+}
+
 // uma linha do extrato; pontos sempre positivo (o sinal vem do tipo)
 export interface MovimentoSaidaDTO {
   idMovimento: number

@@ -6,8 +6,10 @@ import br.com.zyra.dao.MovimentoPontosDAO;
 import br.com.zyra.dao.RealizacaoDAO;
 import br.com.zyra.dao.UsuarioDAO;
 import br.com.zyra.dto.MovimentoSaidaDTO;
+import br.com.zyra.dto.RealizacaoAdminSaidaDTO;
 import br.com.zyra.dto.RealizacaoEntradaDTO;
 import br.com.zyra.dto.RealizacaoSaidaDTO;
+import br.com.zyra.dto.RecusaEntradaDTO;
 import br.com.zyra.exception.ConflitoException;
 import br.com.zyra.exception.RecursoNaoEncontradoException;
 import br.com.zyra.exception.RegraNegocioException;
@@ -45,13 +47,22 @@ public class RealizacaoBO {
     private static final int COMPROVANTE_MINIMO = 10;
     private static final int COMPROVANTE_MAXIMO = 300;
 
+    // motivo da recusa (admin)
+    private static final int MOTIVO_MINIMO = 5;
+    private static final int MOTIVO_MAXIMO = 300;
+
+    // status mostrado na fila do admin quando nenhum é informado
+    public static final StatusRealizacao STATUS_FILA_PADRAO = StatusRealizacao.PENDENTE;
+
     // tamanho da coluna DESCRICAO do extrato
     private static final int DESCRICAO_MAXIMO = 120;
 
     // "hoje" e "nesta semana" seguem o horário de São Paulo, não o do servidor
     private static final ZoneId FUSO_SAO_PAULO = ZoneId.of("America/Sao_Paulo");
 
-    // paginação das listas da conta
+    private static final String MENSAGEM_JA_AVALIADA = "Esta realização já foi avaliada.";
+
+    // paginação das listas da conta e da fila do admin
     private static final int PAGINA_PADRAO = 0;
     private static final int TAMANHO_PADRAO = 20;
     private static final int TAMANHO_MAXIMO = 100;
@@ -155,6 +166,76 @@ public class RealizacaoBO {
                 .toList();
     }
 
+    // fila do admin: realizações de um status (padrão PENDENTE), das mais antigas para as mais novas
+    public List<RealizacaoAdminSaidaDTO> listarParaAvaliacao(StatusRealizacao status, Integer pagina, Integer tamanho) {
+        int paginaFinal = validarPagina(pagina);
+        int tamanhoFinal = validarTamanho(tamanho);
+        StatusRealizacao statusFinal = status == null ? STATUS_FILA_PADRAO : status;
+        return realizacaoDAO.listarPorStatus(statusFinal, paginaFinal, tamanhoFinal).stream()
+                .map(this::converterParaAdminDTO)
+                .toList();
+    }
+
+    // total de realizações do status (o contador da fila); vai no header X-Total-Count
+    public long contarParaAvaliacao(StatusRealizacao status) {
+        return realizacaoDAO.contarPorStatus(status == null ? STATUS_FILA_PADRAO : status);
+    }
+
+    // aprovação pelo admin, numa transação: realização APROVADA + crédito no extrato, ou nada.
+    // o limite diário NÃO é conferido aqui: ele já foi conferido no envio (a pendente já contava nele)
+    @Transactional
+    public RealizacaoAdminSaidaDTO aprovar(Long idRealizacao) {
+        Realizacao realizacao = travarPendente(idRealizacao);
+
+        LocalDateTime agoraUtc = LocalDateTime.now(ZoneOffset.UTC);
+        if (!realizacaoDAO.avaliar(idRealizacao, StatusRealizacao.APROVADA, null, usuarioAtual.idUsuario(), agoraUtc)) {
+            throw new ConflitoException(MENSAGEM_JA_AVALIADA);
+        }
+        realizacao.setStatus(StatusRealizacao.APROVADA);
+        realizacao.setDataAvaliacao(agoraUtc);
+
+        // o UNIQUE do ID_REALIZACAO no extrato é a última garantia: um segundo crédito seria recusado pelo banco
+        creditar(realizacao, agoraUtc);
+        return converterParaAdminDTO(realizacao);
+    }
+
+    // recusa pelo admin: realização RECUSADA com o motivo, sem crédito
+    @Transactional
+    public RealizacaoAdminSaidaDTO recusar(Long idRealizacao, RecusaEntradaDTO dto) {
+        String motivo = dto == null || dto.motivo() == null ? "" : dto.motivo().trim();
+        if (motivo.length() < MOTIVO_MINIMO || motivo.length() > MOTIVO_MAXIMO) {
+            throw new RegraNegocioException("O motivo da recusa deve ter entre 5 e 300 caracteres.");
+        }
+
+        Realizacao realizacao = travarPendente(idRealizacao);
+
+        LocalDateTime agoraUtc = LocalDateTime.now(ZoneOffset.UTC);
+        if (!realizacaoDAO.avaliar(idRealizacao, StatusRealizacao.RECUSADA, motivo, usuarioAtual.idUsuario(), agoraUtc)) {
+            throw new ConflitoException(MENSAGEM_JA_AVALIADA);
+        }
+        realizacao.setStatus(StatusRealizacao.RECUSADA);
+        realizacao.setMotivoRecusa(motivo);
+        realizacao.setDataAvaliacao(agoraUtc);
+        return converterParaAdminDTO(realizacao);
+    }
+
+    // busca a realização, trava o usuário DONO dela e lê a realização de novo, já com a trava.
+    // ler de novo é o que importa: se outro admin (ou um clique duplo) avaliou enquanto esta requisição
+    // esperava a trava, aqui ela já aparece avaliada e a resposta é 409
+    private Realizacao travarPendente(Long idRealizacao) {
+        Realizacao encontrada = realizacaoDAO.buscarPorId(idRealizacao)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Realização não encontrada."));
+
+        usuarioDAO.travarPorId(encontrada.getIdUsuario());
+
+        Realizacao realizacao = realizacaoDAO.buscarPorId(idRealizacao)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Realização não encontrada."));
+        if (realizacao.getStatus() != StatusRealizacao.PENDENTE) {
+            throw new ConflitoException(MENSAGEM_JA_AVALIADA);
+        }
+        return realizacao;
+    }
+
     // grava o crédito da realização aprovada no extrato
     // o UNIQUE do ID_REALIZACAO no banco garante que a mesma realização nunca credita duas vezes
     private void creditar(Realizacao realizacao, LocalDateTime dataUtc) {
@@ -248,6 +329,13 @@ public class RealizacaoBO {
 
     private Instant paraInstant(LocalDateTime dataUtc) {
         return dataUtc == null ? null : dataUtc.toInstant(ZoneOffset.UTC);
+    }
+
+    private RealizacaoAdminSaidaDTO converterParaAdminDTO(Realizacao realizacao) {
+        return new RealizacaoAdminSaidaDTO(realizacao.getIdRealizacao(), realizacao.getIdMissao(),
+                realizacao.getNomeMissao(), realizacao.getNomeUsuario(), realizacao.getPontos(),
+                realizacao.getStatus(), realizacao.getComprovante(), realizacao.getMotivoRecusa(),
+                paraInstant(realizacao.getDataEnvio()), paraInstant(realizacao.getDataAvaliacao()));
     }
 
     private RealizacaoSaidaDTO converterParaDTO(Realizacao realizacao) {

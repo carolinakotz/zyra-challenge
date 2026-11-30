@@ -187,6 +187,10 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   pontos em análise e movimentos). `ResumoPontos` mostra saldo e pontos em análise no painel e no extrato.
 - Comprovantes e motivos de recusa são escritos por pessoas: sempre como texto puro (`{texto}`), nunca
   `dangerouslySetInnerHTML`.
+- `/admin/realizacoes`: fila do admin (filtro `?status=`, padrão pendentes) com aprovar (confirmação) e recusar
+  (motivo de 5 a 300 caracteres) e o contador do filtro.
+- Listas que informam o total: a API manda o número no header `X-Total-Count`; ler com `obterComTotal` (`api.ts`),
+  que devolve `{ itens, total }`.
 - Saldo no cabeçalho: `useSaldo(ehUsuario)` (`hooks/useSaldo.ts`). Depois de uma ação que muda pontos, chamar
   `atualizarSaldo()` para o número atualizar sem recarregar a página.
 - Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";

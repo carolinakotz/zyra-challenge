@@ -5,7 +5,8 @@ import java.time.LocalDateTime;
 // representa uma linha da tabela ZYRA2_REALIZACAO (cada vez que um usuário conclui uma missão)
 // pontos é uma CÓPIA dos pontos da missão no momento do envio: se o admin mudar a pontuação
 // depois, a realização mantém o valor antigo
-// nomeMissao não é coluna da tabela: vem da ZYRA2_MISSAO nas listagens (JOIN)
+// nomeMissao e nomeUsuario não são colunas da tabela: vêm da ZYRA2_MISSAO e da ZYRA2_USUARIO nas listagens (JOIN)
+// (nomeUsuario só é preenchido na fila de avaliação do admin)
 // as datas estão em UTC
 public class Realizacao {
 
@@ -13,6 +14,7 @@ public class Realizacao {
     private Long idUsuario;
     private Long idMissao;
     private String nomeMissao;
+    private String nomeUsuario;
     private int pontos;
     private StatusRealizacao status;
     private String comprovante;
@@ -55,6 +57,14 @@ public class Realizacao {
 
     public void setNomeMissao(String nomeMissao) {
         this.nomeMissao = nomeMissao;
+    }
+
+    public String getNomeUsuario() {
+        return nomeUsuario;
+    }
+
+    public void setNomeUsuario(String nomeUsuario) {
+        this.nomeUsuario = nomeUsuario;
     }
 
     public int getPontos() {

@@ -195,6 +195,21 @@ Datas gravadas pelo backend em **UTC** (`LocalDateTime` em UTC; sai no JSON como
 "Hoje" e "nesta semana": o BO calcula em Java o início e o fim do período em `America/Sao_Paulo`, converte para UTC
 e passa os dois instantes como parâmetros (intervalo `[início, fim)`).
 
+**Avaliação pelo admin** (só `ADMIN`; `/realizacoes` e `/realizacoes/**` no `SegurancaConfig`):
+
+| Endpoint                          | Observação |
+|-----------------------------------|------------|
+| `GET /realizacoes`                | `?status=` (padrão `PENDENTE`), `pagina`, `tamanho`; **mais antigas primeiro**. `RealizacaoAdminSaidaDTO` traz o **nome** do usuário, nunca o e-mail. O total do filtro vai no header `X-Total-Count` (o corpo continua um array simples) |
+| `PUT /realizacoes/{id}/aprovacao` | 200; `APROVADA` + crédito no extrato |
+| `PUT /realizacoes/{id}/recusa`    | Corpo `{"motivo": "..."}` (5 a 300); 200; `RECUSADA`, sem crédito |
+
+Aprovar e recusar (`@Transactional`): busca a realização (404 `"Realização não encontrada."`) → trava o usuário
+**dono** dela → **lê a realização de novo** → não está `PENDENTE` → 409 `"Esta realização já foi avaliada."` → grava
+status, avaliador (`UsuarioAtual`) e data com `UPDATE ... WHERE STATUS = 'PENDENTE'` (0 linhas → 409) → na aprovação,
+crédito no extrato (o `UNIQUE` do `ID_REALIZACAO` é a última garantia). O limite diário **não** é conferido na
+aprovação (já foi no envio). Headers que o frontend precisa ler (`Location`, `X-Total-Count`) ficam no
+`Access-Control-Expose-Headers` do `CorsFilter`.
+
 **Exclusão de conta** (`ContaBO.excluir`, `@Transactional`): trava o usuário → confere a senha → realizações
 pendentes viram `CANCELADA` → todos os comprovantes são apagados → anonimização. O extrato continua existindo.
 

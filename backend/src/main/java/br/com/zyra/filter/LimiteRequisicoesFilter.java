@@ -186,7 +186,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 if (caminho.equals("/conta")) {
                     return Regra.ESCRITA;
                 }
-                if (caminho.startsWith("/missoes/") || caminho.startsWith("/contatos/")) {
+                // aprovar e recusar realizações (PUT /realizacoes/{id}/...) também são escrita do admin
+                if (caminho.startsWith("/missoes/") || caminho.startsWith("/contatos/")
+                        || caminho.startsWith("/realizacoes/")) {
                     return Regra.ESCRITA;
                 }
                 return null;

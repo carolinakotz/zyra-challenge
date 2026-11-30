@@ -103,6 +103,8 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.POST, "/missoes").hasRole(ADMIN)
                         .requestMatchers(HttpMethod.PUT, "/missoes/{id}", "/missoes/{id}/ativacao").hasRole(ADMIN)
                         .requestMatchers(HttpMethod.DELETE, "/missoes/{id}").hasRole(ADMIN)
+                        // fila de realizações, aprovação e recusa
+                        .requestMatchers("/realizacoes", "/realizacoes/**").hasRole(ADMIN)
                         // leitura e exclusão de contatos (GET /contatos, GET e DELETE /contatos/{id})
                         .requestMatchers("/contatos", "/contatos/**").hasRole(ADMIN)
 

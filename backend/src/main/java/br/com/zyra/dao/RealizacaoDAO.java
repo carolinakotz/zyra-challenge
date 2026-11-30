@@ -16,6 +16,7 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 // único lugar com SQL da tabela ZYRA2_REALIZACAO
 // as datas chegam e saem em UTC; quem calcula "hoje" e "nesta semana" (fuso de São Paulo) é o BO
@@ -169,6 +170,92 @@ public class RealizacaoDAO {
         }
     }
 
+    // colunas da fila do admin: a realização, o nome da missão e o nome do usuário (nunca o e-mail)
+    private static final String SELECT_COM_NOMES = "SELECT r.ID_REALIZACAO, r.ID_USUARIO, r.ID_MISSAO, m.NOME_MISSAO, "
+            + "u.NOME AS NOME_USUARIO, r.PONTOS, r.STATUS, r.COMPROVANTE, r.MOTIVO_RECUSA, r.DATA_ENVIO, "
+            + "r.DATA_AVALIACAO, r.ID_AVALIADOR "
+            + "FROM ZYRA2_REALIZACAO r "
+            + "JOIN ZYRA2_MISSAO m ON m.ID_MISSAO = r.ID_MISSAO "
+            + "JOIN ZYRA2_USUARIO u ON u.ID_USUARIO = r.ID_USUARIO ";
+
+    // Optional vazio quando o id não existe; já com o nome da missão e do usuário
+    public Optional<Realizacao> buscarPorId(Long idRealizacao) {
+        String sql = SELECT_COM_NOMES + "WHERE r.ID_REALIZACAO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, idRealizacao);
+            try (ResultSet resultado = comando.executeQuery()) {
+                if (resultado.next()) {
+                    return Optional.of(converterComUsuario(resultado));
+                }
+                return Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao buscar a realização.", e);
+        }
+    }
+
+    // fila do admin: uma página das realizações de um status, das MAIS ANTIGAS para as mais novas
+    public List<Realizacao> listarPorStatus(StatusRealizacao status, int pagina, int tamanho) {
+        String sql = SELECT_COM_NOMES + "WHERE r.STATUS = ? "
+                + "ORDER BY r.DATA_ENVIO, r.ID_REALIZACAO OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, status.name());
+            // long para a conta não estourar com uma página muito alta
+            comando.setLong(2, (long) pagina * tamanho);
+            comando.setInt(3, tamanho);
+            try (ResultSet resultado = comando.executeQuery()) {
+                List<Realizacao> realizacoes = new ArrayList<>();
+                while (resultado.next()) {
+                    realizacoes.add(converterComUsuario(resultado));
+                }
+                return realizacoes;
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao listar as realizações.", e);
+        }
+    }
+
+    // quantas realizações existem com o status (contador da fila do admin)
+    public long contarPorStatus(StatusRealizacao status) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_REALIZACAO WHERE STATUS = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, status.name());
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao contar as realizações.", e);
+        }
+    }
+
+    // grava a avaliação do admin (APROVADA ou RECUSADA), mas SÓ se a realização ainda estiver PENDENTE.
+    // devolve false quando nada mudou (já avaliada ou inexistente): é a última garantia contra avaliar duas vezes
+    public boolean avaliar(Long idRealizacao, StatusRealizacao novoStatus, String motivoRecusa, Long idAvaliador,
+                           LocalDateTime dataAvaliacao) {
+        String sql = "UPDATE ZYRA2_REALIZACAO SET STATUS = ?, MOTIVO_RECUSA = ?, ID_AVALIADOR = ?, DATA_AVALIACAO = ? "
+                + "WHERE ID_REALIZACAO = ? AND STATUS = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, novoStatus.name());
+            if (motivoRecusa == null) {
+                comando.setNull(2, Types.VARCHAR);
+            } else {
+                comando.setString(2, motivoRecusa);
+            }
+            comando.setLong(3, idAvaliador);
+            comando.setTimestamp(4, Timestamp.valueOf(dataAvaliacao));
+            comando.setLong(5, idRealizacao);
+            comando.setString(6, StatusRealizacao.PENDENTE.name());
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao avaliar a realização.", e);
+        }
+    }
+
     // true se a missão já tem alguma realização (de qualquer status): nesse caso ela não pode ser excluída
     public boolean existePorMissao(Long idMissao) {
         String sql = "SELECT COUNT(*) FROM ZYRA2_REALIZACAO WHERE ID_MISSAO = ?";
@@ -225,6 +312,13 @@ public class RealizacaoDAO {
         realizacao.setDataAvaliacao(paraData(resultado.getTimestamp("DATA_AVALIACAO")));
         long idAvaliador = resultado.getLong("ID_AVALIADOR");
         realizacao.setIdAvaliador(resultado.wasNull() ? null : idAvaliador);
+        return realizacao;
+    }
+
+    // igual ao converter, mais o nome do usuário (consultas com SELECT_COM_NOMES)
+    private Realizacao converterComUsuario(ResultSet resultado) throws SQLException {
+        Realizacao realizacao = converter(resultado);
+        realizacao.setNomeUsuario(resultado.getString("NOME_USUARIO"));
         return realizacao;
     }
 
