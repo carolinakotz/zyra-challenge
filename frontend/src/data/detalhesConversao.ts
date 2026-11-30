@@ -14,14 +14,14 @@ export const detalhesConversao: DetalheConversao[] = [
     icone: 'fa-solid fa-percent',
     titulo: 'Taxa de conversão',
     valor: '15%',
-    descricao: 'Para cada conversão de pontos Soul, é cobrada uma taxa de 15% do valor total de pontos convertidos.',
+    descricao: 'Cada resgate tem uma taxa de 15% dos pontos convertidos, arredondada para cima e cobrada em pontos.',
   },
   {
     id: 'custo-bilhete',
     icone: 'fa-solid fa-ticket',
     titulo: 'Custo de 1 bilhete',
-    valor: '587 pts + 15%',
-    descricao: 'Equivalem a uma passagem (R$ 5,40).',
+    valor: '690 pts',
+    descricao: '600 pts convertidos + 90 pts de taxa = R$ 5,52, o suficiente para uma passagem (R$ 5,40).',
   },
   {
     id: 'sistema-parceiro',

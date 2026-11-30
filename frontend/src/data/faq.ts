@@ -18,7 +18,7 @@ export const perguntasFrequentes: Faq[] = [
     id: 3,
     pergunta: 'Quantos pontos preciso para uma passagem?',
     resposta:
-      'São necessários 587 + 15% de pontos Soul para resgatar o valor de uma passagem completa, o equivalente a R$ 5,40. A taxa de conversão padrão é de 50 pontos para cada R$ 0,46. Mas cobramos uma taxa de 15% sobre o valor do resgate, que é convertida em pontos Soul, para cobrir custos operacionais e manter a sustentabilidade do programa.',
+      'O resgate mínimo é de 600 pontos Soul, sempre em múltiplos de 50. Cada 50 pontos valem R$ 0,46, então 600 pontos viram R$ 5,52, o suficiente para uma passagem de R$ 5,40. Sobre os pontos convertidos é cobrada uma taxa de 15%, arredondada para cima e paga em pontos, para cobrir custos operacionais e manter a sustentabilidade do programa. No total, saem 690 pontos do seu saldo.',
   },
   {
     id: 4,

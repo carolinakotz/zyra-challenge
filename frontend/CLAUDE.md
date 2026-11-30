@@ -74,6 +74,11 @@ O Zyra reproduz o design do projeto original (`challenge-front-end-sprint-3-4/zy
 privado da Carolina). Ao recriar uma tela, copiar o JSX e as classes do componente de mesmo nome no original,
 trocando só os nomes de token da tabela abaixo. Textos da tela também iguais ao original.
 
+Exceção consciente nos textos: os cards de conversão (`data/detalhesConversao.ts`) e a pergunta "Quantos pontos
+preciso para uma passagem?" (`data/faq.ts`) seguem a regra real de resgate (mínimo de 600 pontos em múltiplos de
+50, taxa de 15% arredondada para cima: 690 pontos por R$ 5,52), e não o "587 pts + 15%" do original, que o sistema
+não aceita. Decisão da Carolina.
+
 Todo o frontend já está no design original: cabeçalho (com menu hambúrguer abaixo de 992px), rodapé, Início,
 Sobre, Missões (lista, cadastro, detalhe e edição), Integrantes, FAQ, Contato e a página de erro.
 
