@@ -13,7 +13,7 @@ const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // tira espaços das pontas do e-mail (a senha é enviada exatamente como foi digitada)
 const removerEspacos = (valor: string) => valor.trim()
 
-// formulário de login do admin; depois do login, a PaginaLogin percebe a sessão e redireciona
+// formulário de login (usuários e admins); depois do login, a PaginaEntrar percebe a sessão e redireciona
 function FormularioLogin() {
   const { entrar } = useSessao()
   // erro devolvido pela API no último envio (ex.: "E-mail ou senha inválidos.")
@@ -29,13 +29,8 @@ function FormularioLogin() {
     setErroApi(null)
 
     try {
-      const saida = await fazerLogin(valores)
-      // por enquanto só a equipe (ADMIN) usa o login; outro perfil não ganha acesso a nada aqui
-      if (saida.perfil !== 'ADMIN') {
-        setErroApi('Você não tem permissão para acessar esta área.')
-        return
-      }
-      entrar(saida)
+      // usuários e admins usam o mesmo login; a PaginaEntrar decide para onde ir conforme o perfil
+      entrar(await fazerLogin(valores))
     } catch (e) {
       setErroApi(e instanceof ErroApi ? e.message : 'Não foi possível entrar. Tente novamente.')
     }
@@ -57,7 +52,7 @@ function FormularioLogin() {
           id="login-email"
           label="E-mail"
           type="email"
-          placeholder="Ex.: equipe@zyra.com"
+          placeholder="Ex.: voce@email.com"
           autoComplete="username"
           register={register('email', {
             setValueAs: removerEspacos,

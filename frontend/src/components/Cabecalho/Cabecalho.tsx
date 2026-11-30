@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { useSessao } from '../../hooks/useSessao'
+import type { Perfil } from '../../types/autenticacao'
 import type { AvisoNavegacao, LinkNavegacao } from '../../types/navegacao'
 
 const LINKS_NAVEGACAO: LinkNavegacao[] = [
@@ -10,6 +11,14 @@ const LINKS_NAVEGACAO: LinkNavegacao[] = [
   { caminho: '/integrantes', rotulo: 'Integrantes' },
   { caminho: '/faq', rotulo: 'FAQ' },
   { caminho: '/contato', rotulo: 'Contato' },
+]
+
+// links da conta; perfil null = só para visitante (sem sessão)
+const LINKS_CONTA: (LinkNavegacao & { perfil: Perfil | null })[] = [
+  { caminho: '/entrar', rotulo: 'Entrar', perfil: null },
+  { caminho: '/criar-conta', rotulo: 'Criar conta', perfil: null },
+  { caminho: '/conta', rotulo: 'Minha conta', perfil: 'USUARIO' },
+  { caminho: '/admin', rotulo: 'Painel admin', perfil: 'ADMIN' },
 ]
 
 // visual de cada item do menu (links e o botão "Sair"): no desktop, traço embaixo no hover
@@ -31,7 +40,7 @@ function classeLink({ isActive }: { isActive: boolean }) {
 // cabeçalho fixo no topo: links em linha no desktop; menu hambúrguer no celular e no tablet
 function Cabecalho() {
   const [menuAberto, setMenuAberto] = useState(false)
-  const { sessao, ehAdmin, sair } = useSessao()
+  const { sessao, sair } = useSessao()
   const navigate = useNavigate()
 
   // com o menu aberto, Esc fecha
@@ -51,11 +60,11 @@ function Cabecalho() {
   }
 
   // vai para a lista de missões com o aviso e encerra a sessão.
-  // navega antes de limpar a sessão: assim, se estiver numa página de admin,
-  // o RotaAdmin não chega a mandar para o /login
+  // navega antes de limpar a sessão: assim, se estiver numa página de admin ou da conta,
+  // o RotaAdmin / RotaUsuario não chega a mandar para o /entrar
   function encerrarSessao() {
     setMenuAberto(false)
-    const aviso: AvisoNavegacao = { mensagem: 'Você saiu da área de administração.', tipo: 'sucesso' }
+    const aviso: AvisoNavegacao = { mensagem: 'Você saiu da sua conta.', tipo: 'sucesso' }
     navigate('/missoes', { state: aviso })
     sair()
   }
@@ -101,7 +110,7 @@ function Cabecalho() {
         id="menu-principal"
         aria-label="Navegação principal"
         className={`absolute top-full left-0 w-full overflow-hidden border-b border-separator-light bg-bg shadow-lg transition-[max-height,opacity] duration-300 ${
-          menuAberto ? 'max-h-[40rem] opacity-100' : 'pointer-events-none max-h-0 opacity-0'
+          menuAberto ? 'max-h-[48rem] opacity-100' : 'pointer-events-none max-h-0 opacity-0'
         } desktop:pointer-events-auto desktop:static desktop:max-h-none desktop:w-auto desktop:overflow-visible desktop:border-none desktop:opacity-100 desktop:shadow-none`}
       >
         <ul className="flex flex-col desktop:flex-row desktop:items-center desktop:gap-[4rem]">
@@ -122,20 +131,22 @@ function Cabecalho() {
             </li>
           ))}
 
-          {/* só para o admin: o visitante nem vê o link (quem bloqueia de verdade é o backend) */}
-          {ehAdmin && (
-            <li className="w-full border-b border-separator-light desktop:w-auto desktop:border-none">
-              <NavLink
-                to="/admin/contatos"
-                onClick={() => setMenuAberto(false)}
-                className={classeLink}
-              >
-                Mensagens
+          {/* itens conforme o perfil (quem bloqueia de verdade é o backend):
+              visitante: "Entrar" e "Criar conta"; usuário: "Minha conta"; admin: "Painel admin" */}
+          {LINKS_CONTA.filter((link) =>
+            sessao === null ? link.perfil === null : link.perfil === sessao.perfil,
+          ).map((link) => (
+            <li
+              key={link.caminho}
+              className="w-full border-b border-separator-light last:border-b-0 desktop:w-auto desktop:border-none"
+            >
+              <NavLink to={link.caminho} onClick={() => setMenuAberto(false)} className={classeLink}>
+                {link.rotulo}
               </NavLink>
             </li>
-          )}
+          ))}
 
-          {/* só com sessão ativa; sem sessão não há link de "Entrar" (a equipe acessa digitando /login) */}
+          {/* só com sessão ativa (usuário ou admin) */}
           {sessao && (
             <li className="w-full desktop:w-auto">
               <button type="button" onClick={encerrarSessao} className={`${CLASSE_ITEM_MENU} w-full text-left`}>

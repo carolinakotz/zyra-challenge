@@ -1,7 +1,9 @@
 package br.com.zyra.dao;
 
 import br.com.zyra.exception.AcessoDadosException;
+import br.com.zyra.exception.ConflitoException;
 import br.com.zyra.model.Perfil;
+import br.com.zyra.model.StatusConta;
 import br.com.zyra.model.Usuario;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.stereotype.Repository;
@@ -14,12 +16,23 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 // único lugar com SQL da tabela ZYRA2_USUARIO
 // o e-mail chega aqui já em minúsculas (quem normaliza é o BO / o runner)
 @Repository
 public class UsuarioDAO {
+
+    // mensagem do 409 de e-mail repetido; o UsuarioBO usa a mesma
+    public static final String MENSAGEM_EMAIL_CADASTRADO = "Este e-mail já está cadastrado.";
+
+    private static final int ORA_VALOR_DUPLICADO = 1;
+
+    // colunas lidas para montar o model Usuario
+    private static final String COLUNAS = "ID_USUARIO, NOME, EMAIL, SENHA_HASH, PERFIL, STATUS, "
+            + "DATA_CRIACAO, DATA_ACEITE_TERMOS, DATA_ATUALIZACAO";
 
     private final DataSource dataSource;
 
@@ -45,24 +58,40 @@ public class UsuarioDAO {
 
     // grava o usuário; o id já deve vir preenchido e a senha já deve vir como hash BCrypt
     // DATA_CRIACAO fica com o padrão do banco (SYSTIMESTAMP)
+    // e-mail repetido: o UNIQUE do banco recusa e vira ConflitoException (409). Isso cobre também
+    // dois cadastros com o mesmo e-mail chegando ao mesmo tempo, que passariam pela conferência do BO
     public Usuario inserir(Usuario usuario) {
-        String sql = "INSERT INTO ZYRA2_USUARIO (ID_USUARIO, EMAIL, SENHA_HASH, PERFIL) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO ZYRA2_USUARIO "
+                + "(ID_USUARIO, NOME, EMAIL, SENHA_HASH, PERFIL, STATUS, DATA_ACEITE_TERMOS) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, usuario.getIdUsuario());
-            comando.setString(2, usuario.getEmail());
-            comando.setString(3, usuario.getSenhaHash());
-            comando.setString(4, usuario.getPerfil().name());
+            comando.setString(2, usuario.getNome());
+            comando.setString(3, usuario.getEmail());
+            comando.setString(4, usuario.getSenhaHash());
+            comando.setString(5, usuario.getPerfil().name());
+            comando.setString(6, usuario.getStatus().name());
+            if (usuario.getDataAceiteTermos() == null) {
+                comando.setNull(7, Types.TIMESTAMP);
+            } else {
+                comando.setTimestamp(7, Timestamp.valueOf(usuario.getDataAceiteTermos()));
+            }
             comando.executeUpdate();
             return usuario;
         } catch (SQLException e) {
+            // ORA-00001 = valor repetido numa restrição única. Além da PK (que vem da sequence),
+            // a única restrição única da tabela é a do e-mail
+            if (e.getErrorCode() == ORA_VALOR_DUPLICADO) {
+                throw new ConflitoException(MENSAGEM_EMAIL_CADASTRADO);
+            }
             throw new AcessoDadosException("Erro ao cadastrar o usuário.", e);
         }
     }
 
     // Optional vazio quando o e-mail não está cadastrado
     public Optional<Usuario> buscarPorEmail(String email) {
-        String sql = "SELECT ID_USUARIO, EMAIL, SENHA_HASH, PERFIL, DATA_CRIACAO FROM ZYRA2_USUARIO WHERE EMAIL = ?";
+        String sql = "SELECT " + COLUNAS + " FROM ZYRA2_USUARIO WHERE EMAIL = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setString(1, email);
@@ -74,6 +103,39 @@ public class UsuarioDAO {
             }
         } catch (SQLException e) {
             throw new AcessoDadosException("Erro ao buscar o usuário.", e);
+        }
+    }
+
+    // true se o e-mail já está cadastrado (o BO confere antes de gastar tempo com o BCrypt)
+    public boolean existePorEmail(String email) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_USUARIO WHERE EMAIL = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, email);
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1) > 0;
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao verificar o e-mail do usuário.", e);
+        }
+    }
+
+    // estado da conta pelo id (usado pelo UsuarioAtivoFilter em toda requisição com token)
+    // Optional vazio quando o usuário não existe
+    public Optional<StatusConta> buscarStatusPorId(Long idUsuario) {
+        String sql = "SELECT STATUS FROM ZYRA2_USUARIO WHERE ID_USUARIO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, idUsuario);
+            try (ResultSet resultado = comando.executeQuery()) {
+                if (resultado.next()) {
+                    return Optional.of(StatusConta.valueOf(resultado.getString("STATUS")));
+                }
+                return Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao buscar o estado da conta.", e);
         }
     }
 
@@ -114,12 +176,20 @@ public class UsuarioDAO {
 
     // transforma a linha atual do ResultSet em um model Usuario
     private Usuario converter(ResultSet resultado) throws SQLException {
-        Timestamp dataCriacao = resultado.getTimestamp("DATA_CRIACAO");
-        return new Usuario(
-                resultado.getLong("ID_USUARIO"),
-                resultado.getString("EMAIL"),
-                resultado.getString("SENHA_HASH"),
-                Perfil.valueOf(resultado.getString("PERFIL")),
-                dataCriacao == null ? null : dataCriacao.toLocalDateTime());
+        Usuario usuario = new Usuario();
+        usuario.setIdUsuario(resultado.getLong("ID_USUARIO"));
+        usuario.setNome(resultado.getString("NOME"));
+        usuario.setEmail(resultado.getString("EMAIL"));
+        usuario.setSenhaHash(resultado.getString("SENHA_HASH"));
+        usuario.setPerfil(Perfil.valueOf(resultado.getString("PERFIL")));
+        usuario.setStatus(StatusConta.valueOf(resultado.getString("STATUS")));
+        usuario.setDataCriacao(paraData(resultado.getTimestamp("DATA_CRIACAO")));
+        usuario.setDataAceiteTermos(paraData(resultado.getTimestamp("DATA_ACEITE_TERMOS")));
+        usuario.setDataAtualizacao(paraData(resultado.getTimestamp("DATA_ATUALIZACAO")));
+        return usuario;
+    }
+
+    private LocalDateTime paraData(Timestamp valor) {
+        return valor == null ? null : valor.toLocalDateTime();
     }
 }

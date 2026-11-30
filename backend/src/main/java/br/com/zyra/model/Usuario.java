@@ -7,20 +7,17 @@ import java.time.LocalDateTime;
 public class Usuario {
 
     private Long idUsuario;
+    private String nome;
     private String email;
     private String senhaHash;
     private Perfil perfil;
+    private StatusConta status;
     private LocalDateTime dataCriacao;
+    // quando aceitou os termos e a política de privacidade; nulo para o admin
+    private LocalDateTime dataAceiteTermos;
+    private LocalDateTime dataAtualizacao;
 
     public Usuario() {
-    }
-
-    public Usuario(Long idUsuario, String email, String senhaHash, Perfil perfil, LocalDateTime dataCriacao) {
-        this.idUsuario = idUsuario;
-        this.email = email;
-        this.senhaHash = senhaHash;
-        this.perfil = perfil;
-        this.dataCriacao = dataCriacao;
     }
 
     public Long getIdUsuario() {
@@ -29,6 +26,14 @@ public class Usuario {
 
     public void setIdUsuario(Long idUsuario) {
         this.idUsuario = idUsuario;
+    }
+
+    public String getNome() {
+        return nome;
+    }
+
+    public void setNome(String nome) {
+        this.nome = nome;
     }
 
     public String getEmail() {
@@ -55,11 +60,35 @@ public class Usuario {
         this.perfil = perfil;
     }
 
+    public StatusConta getStatus() {
+        return status;
+    }
+
+    public void setStatus(StatusConta status) {
+        this.status = status;
+    }
+
     public LocalDateTime getDataCriacao() {
         return dataCriacao;
     }
 
     public void setDataCriacao(LocalDateTime dataCriacao) {
         this.dataCriacao = dataCriacao;
+    }
+
+    public LocalDateTime getDataAceiteTermos() {
+        return dataAceiteTermos;
+    }
+
+    public void setDataAceiteTermos(LocalDateTime dataAceiteTermos) {
+        this.dataAceiteTermos = dataAceiteTermos;
+    }
+
+    public LocalDateTime getDataAtualizacao() {
+        return dataAtualizacao;
+    }
+
+    public void setDataAtualizacao(LocalDateTime dataAtualizacao) {
+        this.dataAtualizacao = dataAtualizacao;
     }
 }

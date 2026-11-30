@@ -153,6 +153,21 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Card clicável que é um `Link` inteiro: adicionar `focus-visible:ring-3 focus-visible:ring-brand
   focus-visible:ring-offset-2 focus-visible:ring-offset-bg`.
 
+### Contas, sessão e rotas protegidas
+
+- `/entrar` é o login de usuários e admins (`/login` redireciona para ele). `/criar-conta` é o cadastro,
+  com aceite dos termos (link para `/privacidade`). O cadastro já devolve o token: a pessoa entra logada.
+- `useSessao` expõe `sessao`, `ehAdmin` e `ehUsuario`. Só servem para mostrar ou esconder telas e botões;
+  quem protege de verdade é o backend.
+- Rotas do admin (`/admin`, `/admin/...`, cadastro e edição de missão) ficam dentro do `RotaAdmin`; rotas do
+  usuário (`/conta/...`) ficam dentro do `RotaUsuario`. Sem sessão, os dois mandam para o `/entrar` com um
+  `DestinoLogin` (`{ de, perfil }`) no `state`. Com a sessão do outro perfil, mandam para a área dele
+  (usuário → `/conta`, admin → `/admin`).
+- Depois do login ou do cadastro, `destinoAposLogin(state, perfil)` volta para a página de origem se o perfil
+  puder abri-la; senão, usuário vai para `/conta` e admin para `/admin`.
+- Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";
+  admin, "Painel admin" e "Sair".
+
 ### Ícones
 
 - Font Awesome 6 Free, carregado por CDN no `index.html`. Cor `text-icon` em fundo claro.

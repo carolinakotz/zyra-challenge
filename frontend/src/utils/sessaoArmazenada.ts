@@ -1,6 +1,6 @@
 import type { LoginSaidaDTO } from '../types/autenticacao'
 
-// guarda a sessão do admin (token, perfil e expiraEm) no sessionStorage:
+// guarda a sessão de quem fez login (token, perfil e expiraEm) no sessionStorage:
 // ela some quando a aba fecha e vale no máximo até o token vencer.
 //
 // fica fora do React de propósito: o api.ts (que não é componente) precisa ler o token
@@ -59,7 +59,7 @@ function carregar(): Sessao | null {
 }
 
 // limpa a sessão sozinha no momento em que o token vence,
-// para os botões de admin sumirem sem precisar de uma requisição dar 401
+// para os botões de usuário e de admin sumirem sem precisar de uma requisição dar 401
 function agendarExpiracao() {
   clearTimeout(temporizadorExpiracao)
   if (sessaoAtual === null) return

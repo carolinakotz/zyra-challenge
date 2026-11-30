@@ -31,9 +31,9 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
 | `dao`       | Único lugar com SQL. Converte `ResultSet` em `model`.                                                     | `MissaoDAO`, `UsuarioDAO`                     |
 | `bo`        | Regras de negócio: validações, cálculo de pontos, conversão de pontos em saldo, recarga. Converte DTO ↔ model. | `MissaoBO`, `RecargaBO`                  |
 | `resource`  | Controllers REST (`@RestController`). Finos: recebem DTO, chamam o BO, devolvem DTO e o status HTTP.      | `MissaoResource`, `UsuarioResource`           |
-| `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `AcessoDadosException` (falha no banco, vira HTTP 500), `TratadorGlobalExceptions` |
+| `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `ContaBloqueadaException` (vira HTTP 403), `AcessoDadosException` (falha no banco, vira HTTP 500), `TratadorGlobalExceptions` |
 | `filter`    | Filtros que rodam antes dos resources em toda requisição (ex.: CORS para o frontend).                     | `CorsFilter`                                  |
-| `seguranca` | Regras de acesso, JWT e o utilitário do usuário logado.                                                    | `SegurancaConfig`, `UsuarioAtual`             |
+| `seguranca` | Regras de acesso, JWT, estado da conta e o utilitário do usuário logado.                                  | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual` |
 
 ### Regras do DAO
 
@@ -70,6 +70,47 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
   ou no corpo.
 - Sem token válido, o `UsuarioAtual` lança uma exceção que vira 401.
 
+## Contas, login e estado da conta
+
+### Ordem dos filtros em cada requisição
+
+```
+CorsFilter → LimiteRequisicoesFilter → Spring Security:
+    leitura do JWT (assinatura e validade → 401)
+    → UsuarioAtivoFilter (estado da conta → 401/403)
+    → regras de perfil do SegurancaConfig (→ 401/403)
+→ resource
+```
+
+- O `UsuarioAtivoFilter` **não** é `@Component`: é criado no `SegurancaConfig` e encaixado com
+  `addFilterAfter(..., BearerTokenAuthenticationFilter.class)`. Como `@Component`, o Spring Boot o
+  registraria também fora da segurança, rodando antes de o token ser lido.
+- Ele vale para **toda requisição com token**, inclusive em rotas públicas. Sem token, não faz nada.
+
+### Estado da conta (`STATUS` da `ZYRA2_USUARIO`, enum `StatusConta`)
+
+| Estado      | Login                                   | Requisição com token                       |
+|-------------|-----------------------------------------|--------------------------------------------|
+| `ATIVO`     | normal                                  | normal                                     |
+| `BLOQUEADO` | 403 `ContaBloqueadaException`           | 403, mesma mensagem (`UsuarioAtivoFilter`) |
+| `EXCLUIDO`  | 401, mesma mensagem de login errado     | 401 `"Faça login para continuar."`         |
+
+- No login, o estado só é conferido **depois** da senha: quem não sabe a senha não descobre que a
+  conta existe nem que está bloqueada.
+
+### Cadastro (`POST /usuarios`)
+
+- Público. Limite de **3 cadastros por hora por IP** no `LimiteRequisicoesFilter`.
+- `UsuarioEntradaDTO`: `nome` (2 a 80), `email` (até 100), `senha` (8 a 72), `aceiteTermos` (precisa
+  ser `true`). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
+- O `UsuarioBO` sempre grava perfil `USUARIO` e estado `ATIVO`, com o e-mail em minúsculas, a senha
+  em BCrypt e a data do aceite dos termos.
+- E-mail já cadastrado → 409 `"Este e-mail já está cadastrado."`. Além da conferência do BO, o
+  `UsuarioDAO.inserir` traduz o ORA-00001 (`UNIQUE` do e-mail) na mesma `ConflitoException`, para o
+  caso de dois cadastros iguais chegarem ao mesmo tempo.
+- Responde **201 com o mesmo `LoginSaidaDTO` do login**: a pessoa já entra logada. Exceção à regra do
+  header `Location`: não há URL do usuário para apontar (o próprio usuário lê a conta em `/conta`).
+
 ## Convenções de nomes
 
 Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` da raiz).
@@ -98,6 +139,7 @@ Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` d
 | Regra de negócio violada                         | 400    | `RegraNegocioException`, com mensagem em português com acento. |
 | Id inexistente                                   | 404    | `RecursoNaoEncontradoException`, com mensagem em português com acento. |
 | Requisição válida, mas em conflito com o estado atual (ex.: já realizada, saldo insuficiente) | 409 | `ConflitoException`, com mensagem em português com acento. |
+| Conta bloqueada (no login ou com token)          | 403    | `ContaBloqueadaException` no login; `UsuarioAtivoFilter` com token. |
 
 Quem traduz exceção em status é o `@RestControllerAdvice` do pacote `exception`, não o resource.
 
@@ -119,6 +161,10 @@ O schema Oracle da FIAP é compartilhado e já tem tabelas de outros projetos (`
 - **Nunca** rodar `DROP`, `ALTER`, `DELETE`, `UPDATE` ou `TRUNCATE` em objeto que não comece com `ZYRA2_`.
 - Ids são gerados por sequence (`ZYRA2_SEQ_<TABELA>.NEXTVAL`), nunca por `MAX(id) + 1`.
 - Scripts SQL ficam em `backend/db/`, numerados na ordem de execução (`01-schema.sql`, ...).
+
+`ZYRA2_USUARIO`: `ID_USUARIO`, `NOME` (obrigatório, sem valor padrão), `EMAIL` (`UNIQUE`, minúsculas),
+`SENHA_HASH`, `PERFIL` (`USUARIO`/`ADMIN`), `STATUS` (`ATIVO`/`BLOQUEADO`/`EXCLUIDO`, padrão `ATIVO`),
+`DATA_CRIACAO`, `DATA_ACEITE_TERMOS` (nula para o admin), `DATA_ATUALIZACAO`.
 
 ## Configuração do banco
 

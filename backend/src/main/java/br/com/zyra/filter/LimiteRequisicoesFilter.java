@@ -42,6 +42,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private static final int CONTATO_ENVIO_MAXIMO = 3;
     private static final Duration CONTATO_ENVIO_JANELA = Duration.ofMinutes(10);
 
+    private static final int CADASTRO_MAXIMO = 3;
+    private static final Duration CADASTRO_JANELA = Duration.ofHours(1);
+
     private static final int LOGIN_MAXIMO = 5;
     private static final Duration LOGIN_JANELA = Duration.ofMinutes(15);
 
@@ -67,6 +70,7 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     // regras da matriz de acesso; cada uma tem o seu contador por IP
     private enum Regra {
         CONTATO_ENVIO(CONTATO_ENVIO_MAXIMO, CONTATO_ENVIO_JANELA),
+        CADASTRO(CADASTRO_MAXIMO, CADASTRO_JANELA),
         LOGIN(LOGIN_MAXIMO, LOGIN_JANELA),
         ESCRITA(ESCRITA_MAXIMO, ESCRITA_JANELA),
         LEITURA(LEITURA_MAXIMO, LEITURA_JANELA);
@@ -139,6 +143,10 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
             case "POST":
                 if (caminho.equals("/contatos")) {
                     return Regra.CONTATO_ENVIO;
+                }
+                // criar conta: dificulta a criação de contas em massa
+                if (caminho.equals("/usuarios")) {
+                    return Regra.CADASTRO;
                 }
                 if (caminho.equals("/autenticacao/login")) {
                     return Regra.LOGIN;

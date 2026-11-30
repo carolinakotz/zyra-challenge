@@ -1,18 +1,31 @@
+import type { Perfil } from '../types/autenticacao'
 import { ehDestinoLogin } from '../types/navegacao'
 
-// para onde ir quando não se sabe de onde a pessoa veio
-const DESTINO_PADRAO = '/missoes'
+// para onde ir quando não se sabe de onde a pessoa veio (ou ela não pode abrir aquela página)
+const DESTINO_PADRAO: Record<Perfil, string> = {
+  USUARIO: '/conta',
+  ADMIN: '/admin',
+}
 
-// decide para onde voltar depois do login, a partir do location.state do /login.
+// páginas de login e cadastro: voltar para elas depois de entrar não faz sentido
+const PAGINAS_DE_ENTRADA = ['/login', '/entrar', '/criar-conta']
+
+// decide para onde ir depois do login (ou do cadastro), a partir do location.state.
 // só aceita caminho interno ("/missoes/nova"): "//site.com" ou "https://..." levariam
-// a pessoa para fora do Zyra logo depois de ela digitar a senha
-export function destinoAposLogin(estado: unknown): string {
-  if (!ehDestinoLogin(estado)) return DESTINO_PADRAO
+// a pessoa para fora do Zyra logo depois de ela digitar a senha.
+// se a página de origem exige outro perfil (ex.: usuário que tentou abrir uma tela de admin),
+// vai para a página inicial do próprio perfil
+export function destinoAposLogin(estado: unknown, perfil: Perfil): string {
+  const padrao = DESTINO_PADRAO[perfil]
+  if (!ehDestinoLogin(estado)) return padrao
+  if (estado.perfil !== undefined && estado.perfil !== perfil) return padrao
 
   const caminho = estado.de
   const ehInterno = caminho.startsWith('/') && !caminho.startsWith('//') && !caminho.startsWith('/\\')
-  // voltar para o próprio /login não faz sentido
-  if (!ehInterno || caminho === '/login' || caminho.startsWith('/login?')) return DESTINO_PADRAO
+  if (!ehInterno) return padrao
+
+  const semBusca = caminho.split('?')[0]
+  if (PAGINAS_DE_ENTRADA.includes(semBusca)) return padrao
 
   return caminho
 }

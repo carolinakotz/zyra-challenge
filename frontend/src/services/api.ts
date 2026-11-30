@@ -50,7 +50,7 @@ async function requisitar<T>(caminho: string, opcoes: RequestInit = {}): Promise
   if (opcoes.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  // com sessão de admin, toda requisição leva o token; o backend decide o que cada perfil pode fazer
+  // com sessão (usuário ou admin), toda requisição leva o token; o backend decide o que cada perfil pode fazer
   const token = lerSessao()?.token
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
@@ -69,8 +69,8 @@ async function requisitar<T>(caminho: string, opcoes: RequestInit = {}): Promise
 
   // o fetch NÃO lança erro em 404 ou 500: quem diz se deu certo é resposta.ok (status 200–299)
   if (!resposta.ok) {
-    // 401 com token enviado: o token venceu ou foi recusado. Limpa a sessão, e as telas de admin
-    // percebem sozinhas (o RotaAdmin manda para o /login e os botões de admin somem)
+    // 401 com token enviado: o token venceu, foi recusado ou a conta foi excluída. Limpa a sessão,
+    // e as telas percebem sozinhas (o RotaAdmin e o RotaUsuario mandam para o /entrar)
     if (resposta.status === 401 && token) {
       limparSessao()
     }
