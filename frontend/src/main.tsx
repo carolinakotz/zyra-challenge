@@ -20,6 +20,8 @@ import PaginaAdmin from './pages/PaginaAdmin'
 import PaginaMissoesAdmin from './pages/PaginaMissoesAdmin'
 import PaginaConta from './pages/PaginaConta'
 import PaginaPerfil from './pages/PaginaPerfil'
+import PaginaMinhasMissoes from './pages/PaginaMinhasMissoes'
+import PaginaExtrato from './pages/PaginaExtrato'
 import PaginaContatosAdmin from './pages/PaginaContatosAdmin'
 import RotaAdmin from './components/RotaAdmin'
 import RotaUsuario from './components/RotaUsuario'
@@ -67,6 +69,8 @@ const router = createBrowserRouter([
         children: [
           { path: 'conta', element: <PaginaConta /> },
           { path: 'conta/perfil', element: <PaginaPerfil /> },
+          { path: 'conta/missoes', element: <PaginaMinhasMissoes /> },
+          { path: 'conta/extrato', element: <PaginaExtrato /> },
         ],
       },
     ],

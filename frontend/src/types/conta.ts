@@ -4,10 +4,13 @@
 
 // o que a API devolve no GET /conta e no PUT /conta
 // dataCadastro vem só com a data, no formato "2026-11-30"
+// saldo: soma do extrato, calculada no backend; pontosEmAnalise: realizações pendentes (não contam no saldo)
 export interface ContaSaidaDTO {
   nome: string
   email: string
   dataCadastro: string
+  saldo: number
+  pontosEmAnalise: number
 }
 
 // o que o frontend envia no PUT /conta (só o nome pode mudar)

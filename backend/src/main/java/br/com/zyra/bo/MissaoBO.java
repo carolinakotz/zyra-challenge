@@ -2,10 +2,12 @@ package br.com.zyra.bo;
 
 import br.com.zyra.dao.ConquistaDAO;
 import br.com.zyra.dao.MissaoDAO;
+import br.com.zyra.dao.RealizacaoDAO;
 import br.com.zyra.dto.AtivacaoMissaoEntradaDTO;
 import br.com.zyra.dto.ConquistaSaidaDTO;
 import br.com.zyra.dto.MissaoEntradaDTO;
 import br.com.zyra.dto.MissaoSaidaDTO;
+import br.com.zyra.exception.ConflitoException;
 import br.com.zyra.exception.RecursoNaoEncontradoException;
 import br.com.zyra.exception.RegraNegocioException;
 import br.com.zyra.model.Conquista;
@@ -45,11 +47,14 @@ public class MissaoBO {
 
     private final MissaoDAO missaoDAO;
     private final ConquistaDAO conquistaDAO;
+    private final RealizacaoDAO realizacaoDAO;
     private final UsuarioAtual usuarioAtual;
 
-    public MissaoBO(MissaoDAO missaoDAO, ConquistaDAO conquistaDAO, UsuarioAtual usuarioAtual) {
+    public MissaoBO(MissaoDAO missaoDAO, ConquistaDAO conquistaDAO, RealizacaoDAO realizacaoDAO,
+                    UsuarioAtual usuarioAtual) {
         this.missaoDAO = missaoDAO;
         this.conquistaDAO = conquistaDAO;
+        this.realizacaoDAO = realizacaoDAO;
         this.usuarioAtual = usuarioAtual;
     }
 
@@ -125,6 +130,11 @@ public class MissaoBO {
     @Transactional
     public void excluir(Long id) {
         buscarMissao(id);
+        // missão com histórico não se apaga (apagaria a origem dos pontos de alguém): só se desativa.
+        // a FK da ZYRA2_REALIZACAO também impediria, mas aqui a resposta sai clara (409)
+        if (realizacaoDAO.existePorMissao(id)) {
+            throw new ConflitoException("Esta missão tem realizações e não pode ser excluída. Desative-a.");
+        }
 
         // primeiro as conquistas, depois a missão: a FK não deixa apagar a missão
         // enquanto houver conquista apontando para ela

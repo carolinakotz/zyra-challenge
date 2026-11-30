@@ -180,8 +180,17 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   hora", "Análise da equipe"). Escolha de uma opção com explicação: `CampoOpcoes` (botões de rádio).
 - Sessão vencida no meio de uma ação de admin: `navigate('/entrar', { state: { de, perfil: 'ADMIN' } })`.
   Navegar para `/login` perderia o `state` no redirecionamento.
+- Realizações: no detalhe da missão, visitante vê "Participar" (vai para `/entrar` e volta para a missão),
+  usuário vê `ConcluirMissao` (comprovante só na missão manual) e admin não vê botão de concluir. Nenhuma chamada
+  envia pontos: o backend usa os pontos da missão.
+- `/conta/missoes` (realizações com status e motivo da recusa, filtro `?status=`) e `/conta/extrato` (saldo,
+  pontos em análise e movimentos). `ResumoPontos` mostra saldo e pontos em análise no painel e no extrato.
+- Comprovantes e motivos de recusa são escritos por pessoas: sempre como texto puro (`{texto}`), nunca
+  `dangerouslySetInnerHTML`.
+- Saldo no cabeçalho: `useSaldo(ehUsuario)` (`hooks/useSaldo.ts`). Depois de uma ação que muda pontos, chamar
+  `atualizarSaldo()` para o número atualizar sem recarregar a página.
 - Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";
-  admin, "Painel admin" e "Sair".
+  admin, "Painel admin" e "Sair". O usuário também vê o saldo ("120 pts"), com link para o extrato.
 
 ### Ícones
 
