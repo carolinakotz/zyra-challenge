@@ -3,7 +3,9 @@ package br.com.zyra.bo;
 import br.com.zyra.dao.UsuarioDAO;
 import br.com.zyra.dto.LoginEntradaDTO;
 import br.com.zyra.dto.LoginSaidaDTO;
+import br.com.zyra.exception.ContaBloqueadaException;
 import br.com.zyra.exception.CredenciaisInvalidasException;
+import br.com.zyra.model.StatusConta;
 import br.com.zyra.model.Usuario;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -76,7 +78,18 @@ public class AutenticacaoBO {
             throw new CredenciaisInvalidasException();
         }
 
-        return gerarToken(encontrado.get());
+        // o estado da conta só é conferido depois da senha: assim, quem não sabe a senha
+        // não descobre que a conta existe nem que está bloqueada
+        Usuario usuario = encontrado.get();
+        if (usuario.getStatus() == StatusConta.BLOQUEADO) {
+            throw new ContaBloqueadaException();
+        }
+        // conta excluída responde igual a login errado (os dados já foram anonimizados)
+        if (usuario.getStatus() == StatusConta.EXCLUIDO) {
+            throw new CredenciaisInvalidasException();
+        }
+
+        return gerarToken(usuario);
     }
 
     // e-mail sempre sem espaços nas pontas e em minúsculas: Admin@X.com e admin@x.com são o mesmo usuário
@@ -88,7 +101,8 @@ public class AutenticacaoBO {
     // token assinado com HS256: id do usuário no "sub", perfil e validade.
     // o conteúdo do JWT é legível por qualquer um (só não pode ser alterado),
     // por isso não leva e-mail nem nenhum outro dado pessoal
-    private LoginSaidaDTO gerarToken(Usuario usuario) {
+    // público porque o UsuarioBO devolve o token logo depois do cadastro
+    public LoginSaidaDTO gerarToken(Usuario usuario) {
         Instant agora = Instant.now();
         Instant expiraEm = agora.plus(validadeToken);
 

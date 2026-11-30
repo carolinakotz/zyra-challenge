@@ -42,6 +42,16 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private static final int CONTATO_ENVIO_MAXIMO = 3;
     private static final Duration CONTATO_ENVIO_JANELA = Duration.ofMinutes(10);
 
+    private static final int CADASTRO_MAXIMO = 3;
+    private static final Duration CADASTRO_JANELA = Duration.ofHours(1);
+
+    // trocar a senha e excluir a conta pedem a senha atual: o limite impede testar senhas por tentativa
+    private static final int TROCA_SENHA_MAXIMO = 5;
+    private static final Duration TROCA_SENHA_JANELA = Duration.ofMinutes(15);
+
+    private static final int EXCLUSAO_CONTA_MAXIMO = 5;
+    private static final Duration EXCLUSAO_CONTA_JANELA = Duration.ofMinutes(15);
+
     private static final int LOGIN_MAXIMO = 5;
     private static final Duration LOGIN_JANELA = Duration.ofMinutes(15);
 
@@ -67,6 +77,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     // regras da matriz de acesso; cada uma tem o seu contador por IP
     private enum Regra {
         CONTATO_ENVIO(CONTATO_ENVIO_MAXIMO, CONTATO_ENVIO_JANELA),
+        CADASTRO(CADASTRO_MAXIMO, CADASTRO_JANELA),
+        TROCA_SENHA(TROCA_SENHA_MAXIMO, TROCA_SENHA_JANELA),
+        EXCLUSAO_CONTA(EXCLUSAO_CONTA_MAXIMO, EXCLUSAO_CONTA_JANELA),
         LOGIN(LOGIN_MAXIMO, LOGIN_JANELA),
         ESCRITA(ESCRITA_MAXIMO, ESCRITA_JANELA),
         LEITURA(LEITURA_MAXIMO, LEITURA_JANELA);
@@ -140,6 +153,13 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 if (caminho.equals("/contatos")) {
                     return Regra.CONTATO_ENVIO;
                 }
+                // criar conta: dificulta a criação de contas em massa
+                if (caminho.equals("/usuarios")) {
+                    return Regra.CADASTRO;
+                }
+                if (caminho.equals("/conta/exclusao")) {
+                    return Regra.EXCLUSAO_CONTA;
+                }
                 if (caminho.equals("/autenticacao/login")) {
                     return Regra.LOGIN;
                 }
@@ -149,6 +169,13 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 return null;
             case "PUT":
             case "DELETE":
+                if (caminho.equals("/conta/senha")) {
+                    return Regra.TROCA_SENHA;
+                }
+                // alterar o nome da conta
+                if (caminho.equals("/conta")) {
+                    return Regra.ESCRITA;
+                }
                 if (caminho.startsWith("/missoes/") || caminho.startsWith("/contatos/")) {
                     return Regra.ESCRITA;
                 }

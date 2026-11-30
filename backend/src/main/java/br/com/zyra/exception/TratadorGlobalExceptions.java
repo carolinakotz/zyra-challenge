@@ -57,6 +57,12 @@ public class TratadorGlobalExceptions {
         return responder(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
+    // login de conta bloqueada pelo admin: 403
+    @ExceptionHandler(ContaBloqueadaException.class)
+    public ResponseEntity<ErroSaidaDTO> tratarContaBloqueada(ContaBloqueadaException e) {
+        return responder(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
     // falha no banco: 500 com mensagem genérica
     // o detalhe técnico (SQL, erro do Oracle) vai só para o log do servidor, nunca para o usuário
     @ExceptionHandler(AcessoDadosException.class)

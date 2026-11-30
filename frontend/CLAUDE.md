@@ -141,6 +141,8 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Missão não encontrada (404) ou id inválido no endereço: voltar para `/missoes` com
   `avisoMissaoNaoEncontrada(id)` (`utils/`), como no original. Não mostrar o erro na própria página.
 - Carregando, erro e vazio: `EstadoRequisicao` (ícone centralizado + texto + "Tentar novamente").
+- Campo de senha: `CampoTexto` com `type="password"` já traz o botão de olho ("Mostrar senha" / "Ocultar
+  senha"). A senha começa escondida e volta a ficar escondida quando o formulário é enviado.
 - Formulários: `CampoTexto` / `CampoTextarea` com `react-hook-form`, linha `separator-light` e botão verde
   de largura total (`bg-card-green`, `shadow-botao-verde`). Limites de tamanho iguais aos DTOs do backend.
 
@@ -152,6 +154,27 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Ícone decorativo com `aria-hidden="true"`; botão só com ícone com `aria-label` em pt-BR com acento.
 - Card clicável que é um `Link` inteiro: adicionar `focus-visible:ring-3 focus-visible:ring-brand
   focus-visible:ring-offset-2 focus-visible:ring-offset-bg`.
+
+### Contas, sessão e rotas protegidas
+
+- `/entrar` é o login de usuários e admins (`/login` redireciona para ele). `/criar-conta` é o cadastro,
+  com aceite dos termos (link para `/privacidade`). O cadastro já devolve o token: a pessoa entra logada.
+- `useSessao` expõe `sessao`, `ehAdmin` e `ehUsuario`. Só servem para mostrar ou esconder telas e botões;
+  quem protege de verdade é o backend.
+- Rotas do admin (`/admin`, `/admin/...`, cadastro e edição de missão) ficam dentro do `RotaAdmin`; rotas do
+  usuário (`/conta/...`) ficam dentro do `RotaUsuario`. Sem sessão, os dois mandam para o `/entrar` com um
+  `DestinoLogin` (`{ de, perfil }`) no `state`. Com a sessão do outro perfil, mandam para a área dele
+  (usuário → `/conta`, admin → `/admin`).
+- Depois do login ou do cadastro, `destinoAposLogin(state, perfil)` volta para a página de origem se o perfil
+  puder abri-la; senão, usuário vai para `/conta` e admin para `/admin`.
+- Área do usuário: `/conta` (boas-vindas com o nome e atalhos) e `/conta/perfil` (dados, troca de senha e
+  "Excluir minha conta" com confirmação por senha). Nenhuma chamada de `contaService` envia id.
+- Depois de excluir a conta: navegar para `/` com um `AvisoNavegacao` e só então limpar a sessão
+  (`sair()`), para o `RotaUsuario` não mandar para o `/entrar`. A `PaginaInicio` mostra o aviso.
+- Datas só com dia (`"2026-11-30"`) são formatadas com `formatarData` (`utils/`), sem `new Date()`,
+  que mudaria o dia por causa do fuso.
+- Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";
+  admin, "Painel admin" e "Sair".
 
 ### Ícones
 

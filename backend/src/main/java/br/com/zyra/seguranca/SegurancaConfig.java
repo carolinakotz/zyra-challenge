@@ -1,6 +1,7 @@
 package br.com.zyra.seguranca;
 
 import br.com.zyra.bo.AutenticacaoBO;
+import br.com.zyra.dao.UsuarioDAO;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -36,6 +38,9 @@ import java.nio.charset.StandardCharsets;
 //
 // ordem em cada requisição:
 //   CorsFilter -> LimiteRequisicoesFilter -> Spring Security (este arquivo) -> resource
+// dentro do Spring Security:
+//   leitura do JWT (assinatura e validade, 401) -> UsuarioAtivoFilter (estado da conta, 401/403)
+//   -> regras de perfil abaixo (401/403)
 // os dois filtros nossos rodam antes (ordem HIGHEST_PRECEDENCE), então o preflight OPTIONS é
 // respondido pelo CorsFilter sem passar por aqui, e os 401/403 daqui já saem com os headers de CORS.
 // por isso o CORS do Spring Security NÃO é ativado: o CorsFilter continua sendo o único responsável.
@@ -45,13 +50,16 @@ public class SegurancaConfig {
 
     private static final int SEGREDO_MINIMO_BYTES = 32;
 
-    private static final String MENSAGEM_401 = "Faça login para continuar.";
-    private static final String MENSAGEM_403 = "Você não tem permissão para realizar esta ação.";
+    // package-private: o UsuarioAtivoFilter responde com as mesmas mensagens
+    static final String MENSAGEM_401 = "Faça login para continuar.";
+    static final String MENSAGEM_403 = "Você não tem permissão para realizar esta ação.";
+    static final String MENSAGEM_500 = "Não foi possível acessar os dados no momento. Tente novamente mais tarde.";
 
     private static final String ADMIN = "ADMIN";
+    private static final String USUARIO = "USUARIO";
 
     @Bean
-    public SecurityFilterChain filtroSeguranca(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filtroSeguranca(HttpSecurity http, UsuarioDAO usuarioDAO) throws Exception {
         AuthenticationEntryPoint naoAutenticado = (request, response, erro) ->
                 responderErro(response, HttpStatus.UNAUTHORIZED, MENSAGEM_401);
         AccessDeniedHandler semPermissao = (request, response, erro) ->
@@ -76,6 +84,12 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.GET, "/missoes", "/missoes/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/contatos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/autenticacao/login").permitAll()
+                        // criar conta; o perfil é sempre USUARIO (definido no UsuarioBO)
+                        .requestMatchers(HttpMethod.POST, "/usuarios").permitAll()
+
+                        // só usuário: área da própria conta. Admin recebe 403 (contas de admin
+                        // não realizam missões nem resgatam pontos)
+                        .requestMatchers("/conta", "/conta/**").hasRole(USUARIO)
 
                         // só admin
                         .requestMatchers(HttpMethod.POST, "/missoes").hasRole(ADMIN)
@@ -93,6 +107,10 @@ public class SegurancaConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(converterPerfil()))
                         .authenticationEntryPoint(naoAutenticado)
                         .accessDeniedHandler(semPermissao))
+
+                // estado da conta (ATIVO, BLOQUEADO, EXCLUIDO) conferido logo depois de o token ser lido,
+                // antes das regras de perfil. Criado aqui (não é @Component) para não rodar fora da segurança
+                .addFilterAfter(new UsuarioAtivoFilter(usuarioDAO), BearerTokenAuthenticationFilter.class)
 
                 // sem token numa rota protegida: 401; com token mas sem o perfil: 403
                 .exceptionHandling(excecoes -> excecoes
@@ -146,7 +164,7 @@ public class SegurancaConfig {
 
     // mesmo formato do ErroSaidaDTO: {"message": "..."}
     // escrito à mão porque estes erros acontecem antes do resource (o TratadorGlobalExceptions não vê)
-    private static void responderErro(HttpServletResponse response, HttpStatus status, String mensagem)
+    static void responderErro(HttpServletResponse response, HttpStatus status, String mensagem)
             throws IOException {
         response.setStatus(status.value());
         if (status == HttpStatus.UNAUTHORIZED) {

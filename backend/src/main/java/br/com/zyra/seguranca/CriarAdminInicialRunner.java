@@ -3,6 +3,7 @@ package br.com.zyra.seguranca;
 import br.com.zyra.bo.AutenticacaoBO;
 import br.com.zyra.dao.UsuarioDAO;
 import br.com.zyra.model.Perfil;
+import br.com.zyra.model.StatusConta;
 import br.com.zyra.model.Usuario;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +30,7 @@ public class CriarAdminInicialRunner implements ApplicationRunner {
     private static final int SENHA_MINIMO = 12;
     private static final int SENHA_MAXIMO_BYTES = 72;   // limite do BCrypt
     private static final int EMAIL_MAXIMO = 100;        // tamanho da coluna EMAIL
+    private static final String NOME_ADMIN = "Equipe Zyra";
 
     private final Environment ambiente;
     private final UsuarioDAO usuarioDAO;
@@ -73,9 +75,12 @@ public class CriarAdminInicialRunner implements ApplicationRunner {
 
         Usuario admin = new Usuario();
         admin.setIdUsuario(usuarioDAO.proximoId());
+        admin.setNome(NOME_ADMIN);
         admin.setEmail(emailNormalizado);
         admin.setSenhaHash(passwordEncoder.encode(senha));
         admin.setPerfil(Perfil.ADMIN);
+        admin.setStatus(StatusConta.ATIVO);
+        // admin não aceita termos pelo site: DATA_ACEITE_TERMOS fica nula
         usuarioDAO.inserir(admin);
 
         log.info("Admin inicial criado.");
