@@ -57,6 +57,11 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private static final int REALIZACAO_MAXIMO = 30;
     private static final Duration REALIZACAO_JANELA = Duration.ofHours(1);
 
+    // resgatar pontos: resgates são raros; excesso indica automação. O saldo já fica protegido
+    // pela trava por usuário no ResgateBO; este limite protege o servidor contra robôs
+    private static final int RESGATE_MAXIMO = 5;
+    private static final Duration RESGATE_JANELA = Duration.ofHours(1);
+
     private static final int LOGIN_MAXIMO = 5;
     private static final Duration LOGIN_JANELA = Duration.ofMinutes(15);
 
@@ -86,6 +91,7 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
         TROCA_SENHA(TROCA_SENHA_MAXIMO, TROCA_SENHA_JANELA),
         EXCLUSAO_CONTA(EXCLUSAO_CONTA_MAXIMO, EXCLUSAO_CONTA_JANELA),
         REALIZACAO(REALIZACAO_MAXIMO, REALIZACAO_JANELA),
+        RESGATE(RESGATE_MAXIMO, RESGATE_JANELA),
         LOGIN(LOGIN_MAXIMO, LOGIN_JANELA),
         ESCRITA(ESCRITA_MAXIMO, ESCRITA_JANELA),
         LEITURA(LEITURA_MAXIMO, LEITURA_JANELA);
@@ -166,6 +172,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 // POST /missoes/{id}/realizacoes
                 if (caminho.matches("/missoes/[^/]+/realizacoes")) {
                     return Regra.REALIZACAO;
+                }
+                if (caminho.equals("/conta/resgates")) {
+                    return Regra.RESGATE;
                 }
                 if (caminho.equals("/conta/exclusao")) {
                     return Regra.EXCLUSAO_CONTA;

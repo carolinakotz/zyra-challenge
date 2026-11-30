@@ -10,11 +10,14 @@ interface CampoTextoProps {
   // retorno do register('campo', regras) do react-hook-form
   register: UseFormRegisterReturn
   erro?: string
+  // só para type="number": valor mínimo e passo das setinhas (ex.: de 50 em 50)
+  min?: number
+  step?: number
 }
 
 // campo de uma linha com rótulo e mensagem de erro logo abaixo
 // campo de senha ganha o botão de olho para mostrar ou esconder o que foi digitado
-function CampoTexto({ id, label, type = 'text', placeholder, autoComplete, register, erro }: CampoTextoProps) {
+function CampoTexto({ id, label, type = 'text', placeholder, autoComplete, register, erro, min, step }: CampoTextoProps) {
   const idErro = `erro-${id}`
   const ehSenha = type === 'password'
   // a senha começa sempre escondida
@@ -44,6 +47,8 @@ function CampoTexto({ id, label, type = 'text', placeholder, autoComplete, regis
           type={ehSenha && senhaVisivel ? 'text' : type}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          min={min}
+          step={step}
           aria-invalid={Boolean(erro)}
           aria-describedby={erro ? idErro : undefined}
           className={`w-full rounded-[10rem] border-[1.5px] bg-transparent px-[2rem] py-[1.2rem] font-texto text-[1.4rem] text-text-dark outline-none transition-[border-color,box-shadow] duration-[250ms] placeholder:text-separator-light focus:border-nav focus:shadow-foco-campo ${

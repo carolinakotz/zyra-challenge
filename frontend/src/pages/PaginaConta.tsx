@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import CabecalhoPagina from '../components/CabecalhoPagina'
 import EstadoRequisicao from '../components/EstadoRequisicao'
 import ResumoPontos from '../components/ResumoPontos'
+import UltimoResgate from '../components/UltimoResgate'
 import { useFetch } from '../hooks/useFetch'
 import { buscarConta } from '../services/contaService'
 
@@ -26,6 +27,12 @@ const ATALHOS: Atalho[] = [
     icone: 'fa-receipt',
   },
   {
+    caminho: '/conta/resgates',
+    titulo: 'Resgates',
+    descricao: 'Converter pontos em saldo de transporte e ver os resgates feitos.',
+    icone: 'fa-bus',
+  },
+  {
     caminho: '/conta/perfil',
     titulo: 'Meu perfil',
     descricao: 'Alterar o nome, trocar a senha ou excluir a conta.',
@@ -39,7 +46,7 @@ const ATALHOS: Atalho[] = [
   },
 ]
 
-// área do usuário logado (/conta): boas-vindas com o nome, saldo, pontos em análise e atalhos
+// área do usuário logado (/conta): boas-vindas com o nome, saldo, pontos em análise, último resgate e atalhos
 function PaginaConta() {
   // buscarConta é definida fora do componente, então é estável para o useFetch
   const { dados: conta, carregando, erro, recarregar } = useFetch(buscarConta)
@@ -62,6 +69,8 @@ function PaginaConta() {
         />
 
         {conta && <ResumoPontos saldo={conta.saldo} pontosEmAnalise={conta.pontosEmAnalise} />}
+
+        <UltimoResgate />
 
         <ul className="mx-auto grid max-w-[76rem] gap-[2.4rem] tablet:grid-cols-2">
           {ATALHOS.map((atalho) => (
