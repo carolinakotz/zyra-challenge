@@ -104,8 +104,11 @@ function PaginaContatosAdmin() {
     } catch (e) {
       // 401: a sessão venceu (o api.ts já limpou); depois do login volta para esta página
       if (e instanceof ErroApi && e.status === 401) {
-        const destino: DestinoLogin = { de: `/admin/contatos${pagina === 0 ? '' : `?pagina=${pagina}`}` }
-        navigate('/login', { state: destino })
+        const destino: DestinoLogin = {
+          de: `/admin/contatos${pagina === 0 ? '' : `?pagina=${pagina}`}`,
+          perfil: 'ADMIN',
+        }
+        navigate('/entrar', { state: destino })
         return
       }
       setRetorno({ tipo: 'erro', texto: e instanceof ErroApi ? e.message : 'Não foi possível excluir a mensagem.' })

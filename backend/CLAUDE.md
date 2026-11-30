@@ -134,6 +134,25 @@ Exclusão da conta = **anonimização** (a linha continua existindo, sem identif
 
 O domínio `@zyra.invalid` é reservado: o cadastro recusa e-mails com ele (`ContaBO.DOMINIO_RESERVADO`).
 
+## Missões
+
+`ZYRA2_MISSAO` tem `ATIVA` (`CHAR(1)`, `'S'`/`'N'`), `VALIDACAO` (`AUTOMATICA`/`MANUAL`, enum `ValidacaoMissao`)
+e `FREQUENCIA` (`UNICA`/`DIARIA`/`SEMANAL`, enum `FrequenciaMissao`).
+
+| Endpoint                      | Quem   | Observação |
+|-------------------------------|--------|------------|
+| `GET /missoes`                | todos  | **Só missões ativas**, para todos os perfis (inclusive admin) |
+| `GET /missoes/todas`          | admin  | Todas, inclusive desativadas; paginado como o `GET /missoes` |
+| `GET /missoes/{id}`           | todos  | Desativada → 404 para visitante e usuário; admin vê (`UsuarioAtual.ehAdmin()`, que responde `false` sem login) |
+| `POST /missoes`               | admin  | `validacao` e `frequencia` opcionais: vazios viram `MANUAL` e `UNICA`. Missão nova nasce ativa |
+| `PUT /missoes/{id}`           | admin  | `validacao` e `frequencia` vazios **mantêm** o valor atual |
+| `PUT /missoes/{id}/ativacao`  | admin  | Corpo `{"ativa": true}` ou `false`; 200 com a missão |
+
+- No `SegurancaConfig`, a regra de `GET /missoes/todas` (admin) **precisa vir antes** da regra pública de
+  `GET /missoes/{id}`: para o padrão `{id}`, a palavra `todas` é só mais um id.
+- Missões não são apagadas para sumir do catálogo: são **desativadas**.
+- Valor inválido em `validacao` ou `frequencia` no JSON → 400 (corpo inválido).
+
 ## Convenções de nomes
 
 Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` da raiz).
@@ -170,7 +189,8 @@ Quem traduz exceção em status é o `@RestControllerAdvice` do pacote `exceptio
 
 Os nomes dos campos do JSON não podem mudar, porque o frontend depende deles.
 
-- Missão: `id`, `nomeMissao`, `requisito`, `conquista`
+- Missão: `id`, `nomeMissao`, `requisito`, `conquista`, `ativa`, `validacao`, `frequencia`
+  (os três últimos foram acrescentados no fim; campos novos sempre entram assim, sem renomear os antigos)
 - Conquista: `idConquista`, `pontosRecompensa`, `idMissao`
 - Erro: **todo** erro da API (400, 404, 500...) tem o formato `{"message": "..."}` (`ErroSaidaDTO`),
   com a mensagem em português com acento. Nenhuma resposta de erro sai em outro formato.

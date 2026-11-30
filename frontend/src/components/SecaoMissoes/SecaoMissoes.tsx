@@ -27,10 +27,12 @@ function SecaoMissoes() {
         do transporte público.
       </p>
 
-      {/* só o admin vê o botão; esconder é experiência do usuário, quem bloqueia é o backend */}
+      {/* só o admin vê os botões; esconder é experiência do usuário, quem bloqueia é o backend.
+          o catálogo mostra só as missões ativas: as desativadas ficam em "Gerenciar missões" */}
       {ehAdmin && (
-        <div className="mb-[2.4rem] text-center tablet:mb-[3.2rem]">
-          <BotaoPrimario to="/missoes/nova">Cadastrar nova missão</BotaoPrimario>
+        <div className="mb-[2.4rem] flex flex-col items-center justify-center gap-[1.6rem] mobile-lg:flex-row tablet:mb-[3.2rem]">
+          <BotaoPrimario to="/admin/missoes/nova">Cadastrar nova missão</BotaoPrimario>
+          <BotaoPrimario to="/admin/missoes">Gerenciar missões</BotaoPrimario>
         </div>
       )}
 

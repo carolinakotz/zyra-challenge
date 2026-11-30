@@ -10,13 +10,13 @@ interface AreaAdmin {
 
 const AREAS: AreaAdmin[] = [
   {
-    caminho: '/missoes',
+    caminho: '/admin/missoes',
     titulo: 'Missões',
-    descricao: 'Ver, editar e excluir as missões do catálogo.',
+    descricao: 'Ver todas as missões, editar, ativar e desativar.',
     icone: 'fa-list-check',
   },
   {
-    caminho: '/missoes/nova',
+    caminho: '/admin/missoes/nova',
     titulo: 'Nova missão',
     descricao: 'Cadastrar uma missão com a sua conquista.',
     icone: 'fa-circle-plus',

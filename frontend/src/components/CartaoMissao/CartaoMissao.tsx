@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { MissaoSaidaDTO } from '../../types/missao'
+import { ROTULO_FREQUENCIA, ROTULO_VALIDACAO } from '../../utils/rotulosMissao'
 
 interface CartaoMissaoProps {
   missao: MissaoSaidaDTO
@@ -19,6 +20,10 @@ function CartaoMissao({ missao }: CartaoMissaoProps) {
       <i className={`${ICONE_MISSAO} flex items-center justify-center text-[3rem] text-icon`} aria-hidden="true" />
       <h3 className="font-texto text-[1.5rem] font-bold text-title">{missao.nomeMissao}</h3>
       <p className="font-texto text-[1.4rem] leading-[1.5] text-text-dark">{missao.requisito}</p>
+      {/* ex.: "Diária · Pontos na hora" */}
+      <p className="font-texto text-[1.3rem] font-semibold text-nav">
+        {ROTULO_FREQUENCIA[missao.frequencia]} · {ROTULO_VALIDACAO[missao.validacao]}
+      </p>
       {/* missão sem conquista não mostra pontos */}
       {missao.conquista && (
         <p className="font-texto text-[1.4rem] font-bold text-hover">+{missao.conquista.pontosRecompensa} pts</p>

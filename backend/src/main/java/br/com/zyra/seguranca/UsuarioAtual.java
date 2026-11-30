@@ -39,6 +39,15 @@ public class UsuarioAtual {
         }
     }
 
+    // true só quando a requisição tem token válido de ADMIN; sem login, responde false (sem erro).
+    // serve para rotas públicas que mostram mais coisas ao admin (ex.: missão desativada)
+    public boolean ehAdmin() {
+        Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
+        return autenticacao != null
+                && autenticacao.getPrincipal() instanceof Jwt token
+                && Perfil.ADMIN.name().equals(token.getClaimAsString(AutenticacaoBO.CLAIM_PERFIL));
+    }
+
     // o token já foi conferido (assinatura e validade) pelo Spring Security antes de chegar aqui
     private Jwt tokenAtual() {
         Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();

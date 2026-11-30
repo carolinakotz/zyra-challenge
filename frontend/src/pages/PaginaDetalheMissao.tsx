@@ -5,11 +5,13 @@ import { useSessao } from '../hooks/useSessao'
 import { ErroApi } from '../services/api'
 import { buscarMissao, excluirMissao } from '../services/missaoService'
 import BotaoPrimario from '../components/BotaoPrimario'
+import BotaoVoltar from '../components/BotaoVoltar'
 import EstadoRequisicao from '../components/EstadoRequisicao'
 import MensagemRetorno from '../components/MensagemRetorno'
 import { converterId } from '../utils/converterId'
 import { avisoMissaoNaoEncontrada } from '../utils/avisoMissaoNaoEncontrada'
 import type { MissaoSaidaDTO } from '../types/missao'
+import { ROTULO_FREQUENCIA, ROTULO_VALIDACAO } from '../utils/rotulosMissao'
 import type { AvisoNavegacao, DestinoLogin } from '../types/navegacao'
 
 function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
@@ -34,8 +36,8 @@ function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
     } catch (e) {
       // 401: a sessão venceu (o api.ts já limpou); vai para o login e volta para esta missão depois
       if (e instanceof ErroApi && e.status === 401) {
-        const destino: DestinoLogin = { de: `/missoes/${missao.id}` }
-        navigate('/login', { state: destino })
+        const destino: DestinoLogin = { de: `/missoes/${missao.id}`, perfil: 'ADMIN' }
+        navigate('/entrar', { state: destino })
         return
       }
       setErroExclusao(e instanceof ErroApi ? e.message : 'Não foi possível excluir a missão.')
@@ -58,14 +60,15 @@ function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
       aria-label={`Detalhes da missão ${missao.nomeMissao}`}
       className="mx-auto flex w-full max-w-[80rem] flex-col items-center gap-[2rem] px-[1.6rem] py-[6rem] text-center tablet:px-[3.2rem] tablet:py-[7.2rem] desktop:px-[6.4rem] desktop:py-[8.8rem]"
     >
-      {/* volta para a página anterior do histórico, como no projeto original */}
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="self-start font-texto text-[1.4rem] font-semibold text-nav underline-offset-4 transition-colors duration-200 hover:text-hover hover:underline"
-      >
-        ← Voltar
-      </button>
+      <BotaoVoltar className="self-start" />
+
+      {/* só o admin recebe missão desativada da API; para os outros ela responde 404 */}
+      {!missao.ativa && (
+        <MensagemRetorno
+          tipo="erro"
+          texto="Missão desativada: ela não aparece no catálogo e só a equipe consegue vê-la."
+        />
+      )}
 
       <i className="fa-solid fa-bus text-[4.8rem] text-icon" aria-hidden="true" />
 
@@ -76,6 +79,18 @@ function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
       <p className="mx-auto max-w-[60rem] font-texto text-[1.5rem] leading-[1.7] text-text-dark tablet:text-corpo-grande">
         {missao.requisito}
       </p>
+
+      {/* como a missão funciona: frequência e validação */}
+      <ul className="flex flex-wrap justify-center gap-[1rem]" aria-label="Como a missão funciona">
+        <li className="rounded-full bg-card-light-green px-[1.4rem] py-[0.4rem] font-texto text-[1.4rem] font-semibold text-nav">
+          <i className="fa-solid fa-repeat mr-[0.6rem]" aria-hidden="true" />
+          {ROTULO_FREQUENCIA[missao.frequencia]}
+        </li>
+        <li className="rounded-full bg-card-light-green px-[1.4rem] py-[0.4rem] font-texto text-[1.4rem] font-semibold text-nav">
+          <i className="fa-solid fa-circle-check mr-[0.6rem]" aria-hidden="true" />
+          {ROTULO_VALIDACAO[missao.validacao]}
+        </li>
+      </ul>
 
       {/* missão sem conquista não mostra pontos */}
       {missao.conquista && (
@@ -90,7 +105,7 @@ function ConteudoMissao({ missao }: { missao: MissaoSaidaDTO }) {
         <BotaoPrimario to="/missoes">Ver todas as missões</BotaoPrimario>
         {ehAdmin && (
           <>
-            <BotaoPrimario to={`/missoes/${missao.id}/editar`}>Editar</BotaoPrimario>
+            <BotaoPrimario to={`/admin/missoes/${missao.id}/editar`}>Editar</BotaoPrimario>
             <button
               type="button"
               onClick={excluir}

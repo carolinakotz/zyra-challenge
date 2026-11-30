@@ -2,7 +2,9 @@ package br.com.zyra.dao;
 
 import br.com.zyra.exception.AcessoDadosException;
 import br.com.zyra.model.Conquista;
+import br.com.zyra.model.FrequenciaMissao;
 import br.com.zyra.model.Missao;
+import br.com.zyra.model.ValidacaoMissao;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.stereotype.Repository;
 
@@ -20,6 +22,13 @@ import java.util.Optional;
 // exceção: a listagem lê as duas tabelas com JOIN, para não fazer uma consulta por missão
 @Repository
 public class MissaoDAO {
+
+    // ATIVA é CHAR(1): 'S' = ativa, 'N' = desativada
+    private static final String ATIVA_SIM = "S";
+    private static final String ATIVA_NAO = "N";
+
+    // colunas lidas para montar o model Missao (sem conquista)
+    private static final String COLUNAS = "ID_MISSAO, NOME_MISSAO, REQUISITO, ATIVA, VALIDACAO, FREQUENCIA";
 
     private final DataSource dataSource;
 
@@ -46,12 +55,16 @@ public class MissaoDAO {
 
     // grava a missão; o id já deve vir preenchido (via proximoId)
     public Missao inserir(Missao missao) {
-        String sql = "INSERT INTO ZYRA2_MISSAO (ID_MISSAO, NOME_MISSAO, REQUISITO) VALUES (?, ?, ?)";
+        String sql = "INSERT INTO ZYRA2_MISSAO (ID_MISSAO, NOME_MISSAO, REQUISITO, ATIVA, VALIDACAO, FREQUENCIA) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, missao.getId());
             comando.setString(2, missao.getNomeMissao());
             comando.setString(3, missao.getRequisito());
+            comando.setString(4, missao.isAtiva() ? ATIVA_SIM : ATIVA_NAO);
+            comando.setString(5, missao.getValidacao().name());
+            comando.setString(6, missao.getFrequencia().name());
             comando.executeUpdate();
             return missao;
         } catch (SQLException e) {
@@ -59,17 +72,34 @@ public class MissaoDAO {
         }
     }
 
+    // altera nome, requisito, validação e frequência (a ativação tem método próprio)
     // devolve true se alguma linha foi alterada; false indica que o id não existe
     public boolean atualizar(Missao missao) {
-        String sql = "UPDATE ZYRA2_MISSAO SET NOME_MISSAO = ?, REQUISITO = ? WHERE ID_MISSAO = ?";
+        String sql = "UPDATE ZYRA2_MISSAO SET NOME_MISSAO = ?, REQUISITO = ?, VALIDACAO = ?, FREQUENCIA = ? "
+                + "WHERE ID_MISSAO = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setString(1, missao.getNomeMissao());
             comando.setString(2, missao.getRequisito());
-            comando.setLong(3, missao.getId());
+            comando.setString(3, missao.getValidacao().name());
+            comando.setString(4, missao.getFrequencia().name());
+            comando.setLong(5, missao.getId());
             return comando.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new AcessoDadosException("Erro ao atualizar a missão.", e);
+        }
+    }
+
+    // ativa ou desativa a missão; false indica que o id não existe
+    public boolean atualizarAtivacao(Long id, boolean ativa) {
+        String sql = "UPDATE ZYRA2_MISSAO SET ATIVA = ? WHERE ID_MISSAO = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, ativa ? ATIVA_SIM : ATIVA_NAO);
+            comando.setLong(2, id);
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao alterar a ativação da missão.", e);
         }
     }
 
@@ -87,13 +117,16 @@ public class MissaoDAO {
     }
 
     // lista uma página de missões já com a conquista de cada uma, numa consulta só
-    // 1) a subconsulta "m" pagina as missões ANTES do JOIN: o limite vale para missões, não para linhas
+    // somenteAtivas = true: catálogo público; false: lista do admin (inclui as desativadas)
+    // 1) a subconsulta "m" filtra e pagina as missões ANTES do JOIN: o limite vale para missões, não para linhas
     // 2) o LEFT JOIN mantém na lista a missão que ainda não tem conquista (conquista = null)
     // 3) o WHERE deixa só a primeira conquista (menor id), a mesma regra do MissaoBO.buscarConquista();
     //    o filtro fica no WHERE (e não no ON), onde subconsulta correlacionada funciona em qualquer versão do Oracle
-    public List<Missao> listarTodos(int pagina, int tamanho) {
-        String sql = "SELECT m.ID_MISSAO, m.NOME_MISSAO, m.REQUISITO, c.ID_CONQUISTA, c.PONTOS_RECOMPENSA "
-                + "FROM (SELECT ID_MISSAO, NOME_MISSAO, REQUISITO FROM ZYRA2_MISSAO "
+    public List<Missao> listar(boolean somenteAtivas, int pagina, int tamanho) {
+        String sql = "SELECT m.ID_MISSAO, m.NOME_MISSAO, m.REQUISITO, m.ATIVA, m.VALIDACAO, m.FREQUENCIA, "
+                + "c.ID_CONQUISTA, c.PONTOS_RECOMPENSA "
+                // ATIVA IN ('S', 'S') = só ativas; ATIVA IN ('S', 'N') = todas
+                + "FROM (SELECT " + COLUNAS + " FROM ZYRA2_MISSAO WHERE ATIVA IN (?, ?) "
                 + "      ORDER BY ID_MISSAO OFFSET ? ROWS FETCH NEXT ? ROWS ONLY) m "
                 + "LEFT JOIN ZYRA2_CONQUISTA c ON c.ID_MISSAO = m.ID_MISSAO "
                 + "WHERE c.ID_CONQUISTA IS NULL "
@@ -102,9 +135,11 @@ public class MissaoDAO {
                 + "ORDER BY m.ID_MISSAO";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, ATIVA_SIM);
+            comando.setString(2, somenteAtivas ? ATIVA_SIM : ATIVA_NAO);
             // long para a conta não estourar com uma página muito alta
-            comando.setLong(1, (long) pagina * tamanho);
-            comando.setInt(2, tamanho);
+            comando.setLong(3, (long) pagina * tamanho);
+            comando.setInt(4, tamanho);
             try (ResultSet resultado = comando.executeQuery()) {
                 List<Missao> missoes = new ArrayList<>();
                 while (resultado.next()) {
@@ -121,7 +156,7 @@ public class MissaoDAO {
 
     // Optional vazio quando o id não existe; o BO decide se isso vira 404
     public Optional<Missao> buscarPorId(Long id) {
-        String sql = "SELECT ID_MISSAO, NOME_MISSAO, REQUISITO FROM ZYRA2_MISSAO WHERE ID_MISSAO = ?";
+        String sql = "SELECT " + COLUNAS + " FROM ZYRA2_MISSAO WHERE ID_MISSAO = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, id);
@@ -143,6 +178,9 @@ public class MissaoDAO {
         missao.setId(resultado.getLong("ID_MISSAO"));
         missao.setNomeMissao(resultado.getString("NOME_MISSAO"));
         missao.setRequisito(resultado.getString("REQUISITO"));
+        missao.setAtiva(ATIVA_SIM.equals(resultado.getString("ATIVA")));
+        missao.setValidacao(ValidacaoMissao.valueOf(resultado.getString("VALIDACAO")));
+        missao.setFrequencia(FrequenciaMissao.valueOf(resultado.getString("FREQUENCIA")));
         return missao;
     }
 
