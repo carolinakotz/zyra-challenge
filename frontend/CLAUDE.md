@@ -173,6 +173,13 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   (`sair()`), para o `RotaUsuario` não mandar para o `/entrar`. A `PaginaInicio` mostra o aviso.
 - Datas só com dia (`"2026-11-30"`) são formatadas com `formatarData` (`utils/`), sem `new Date()`,
   que mudaria o dia por causa do fuso.
+- Missões no admin: `/admin/missoes` (todas, inclusive desativadas, com editar, ativar/desativar e excluir), `/admin/missoes/nova` e
+  `/admin/missoes/:id/editar`. `/missoes/nova` redireciona para a rota nova. O catálogo público (`/missoes`) mostra
+  só as ativas; o detalhe de uma desativada só abre para o admin, com o aviso "Missão desativada".
+- Textos de frequência e validação vêm de `utils/rotulosMissao.ts` ("Uma vez", "Diária", "Semanal", "Pontos na
+  hora", "Análise da equipe"). Escolha de uma opção com explicação: `CampoOpcoes` (botões de rádio).
+- Sessão vencida no meio de uma ação de admin: `navigate('/entrar', { state: { de, perfil: 'ADMIN' } })`.
+  Navegar para `/login` perderia o `state` no redirecionamento.
 - Cabeçalho conforme o perfil: visitante vê "Entrar" e "Criar conta"; usuário, "Minha conta" e "Sair";
   admin, "Painel admin" e "Sair".
 

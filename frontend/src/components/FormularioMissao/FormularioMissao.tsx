@@ -3,8 +3,15 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { ErroApi } from '../../services/api'
 import { atualizarMissao, cadastrarMissao } from '../../services/missaoService'
-import type { MissaoEntradaDTO, MissaoSaidaDTO } from '../../types/missao'
+import type { FrequenciaMissao, MissaoEntradaDTO, MissaoSaidaDTO, ValidacaoMissao } from '../../types/missao'
 import type { AvisoNavegacao } from '../../types/navegacao'
+import {
+  DESCRICAO_FREQUENCIA,
+  DESCRICAO_VALIDACAO,
+  ROTULO_FREQUENCIA,
+  ROTULO_VALIDACAO,
+} from '../../utils/rotulosMissao'
+import CampoOpcoes, { type OpcaoCampo } from '../CampoOpcoes'
 import CampoTexto from '../CampoTexto'
 import CampoTextarea from '../CampoTextarea'
 import MensagemRetorno from '../MensagemRetorno'
@@ -15,9 +22,27 @@ type FormularioMissaoProps = { modo: 'cadastro' } | { modo: 'edicao'; missao: Mi
 interface ValoresFormulario {
   nomeMissao: string
   requisito: string
+  validacao: ValidacaoMissao
+  frequencia: FrequenciaMissao
   // só usado no cadastro
   pontos: number
 }
+
+// mesmos padrões de MissaoBO.VALIDACAO_PADRAO / FREQUENCIA_PADRAO no backend
+const VALIDACAO_PADRAO: ValidacaoMissao = 'MANUAL'
+const FREQUENCIA_PADRAO: FrequenciaMissao = 'UNICA'
+
+const OPCOES_VALIDACAO: OpcaoCampo[] = (['AUTOMATICA', 'MANUAL'] as const).map((valor) => ({
+  valor,
+  rotulo: ROTULO_VALIDACAO[valor],
+  descricao: DESCRICAO_VALIDACAO[valor],
+}))
+
+const OPCOES_FREQUENCIA: OpcaoCampo[] = (['UNICA', 'DIARIA', 'SEMANAL'] as const).map((valor) => ({
+  valor,
+  rotulo: ROTULO_FREQUENCIA[valor],
+  descricao: DESCRICAO_FREQUENCIA[valor],
+}))
 
 // mesmo valor de MissaoBO.PONTOS_PADRAO no backend
 const PONTOS_PADRAO = 20
@@ -43,8 +68,20 @@ function FormularioMissao(props: FormularioMissaoProps) {
     // na edição a missão já chegou antes do formulário montar, então os valores entram direto
     defaultValues:
       props.modo === 'edicao'
-        ? { nomeMissao: props.missao.nomeMissao, requisito: props.missao.requisito, pontos: PONTOS_PADRAO }
-        : { nomeMissao: '', requisito: '', pontos: PONTOS_PADRAO },
+        ? {
+            nomeMissao: props.missao.nomeMissao,
+            requisito: props.missao.requisito,
+            validacao: props.missao.validacao,
+            frequencia: props.missao.frequencia,
+            pontos: PONTOS_PADRAO,
+          }
+        : {
+            nomeMissao: '',
+            requisito: '',
+            validacao: VALIDACAO_PADRAO,
+            frequencia: FREQUENCIA_PADRAO,
+            pontos: PONTOS_PADRAO,
+          },
   })
 
   // só é chamado se todos os campos passarem na validação;
@@ -53,7 +90,12 @@ function FormularioMissao(props: FormularioMissaoProps) {
     // limpa o erro do envio anterior antes de tentar de novo
     setErroApi(null)
 
-    const dados: MissaoEntradaDTO = { nomeMissao: valores.nomeMissao, requisito: valores.requisito }
+    const dados: MissaoEntradaDTO = {
+      nomeMissao: valores.nomeMissao,
+      requisito: valores.requisito,
+      validacao: valores.validacao,
+      frequencia: valores.frequencia,
+    }
 
     let aviso: AvisoNavegacao
     try {
@@ -69,8 +111,8 @@ function FormularioMissao(props: FormularioMissaoProps) {
       return
     }
 
-    // a lista lê o aviso do location.state e mostra a mensagem no topo
-    navigate('/missoes', { state: aviso })
+    // a lista do admin lê o aviso do location.state e mostra a mensagem no topo
+    navigate('/admin/missoes', { state: aviso })
   }
 
   return (
@@ -109,6 +151,22 @@ function FormularioMissao(props: FormularioMissaoProps) {
             maxLength: { value: 255, message: 'Use no máximo 255 caracteres.' },
           })}
           erro={errors.requisito?.message}
+        />
+
+        <CampoOpcoes
+          id="missao-validacao"
+          legenda="Como a missão é validada"
+          opcoes={OPCOES_VALIDACAO}
+          register={register('validacao', { required: 'Escolha como a missão é validada.' })}
+          erro={errors.validacao?.message}
+        />
+
+        <CampoOpcoes
+          id="missao-frequencia"
+          legenda="Quantas vezes pode ser realizada"
+          opcoes={OPCOES_FREQUENCIA}
+          register={register('frequencia', { required: 'Escolha a frequência da missão.' })}
+          erro={errors.frequencia?.message}
         />
 
         {/* pontos só no cadastro: a edição não mexe na conquista */}

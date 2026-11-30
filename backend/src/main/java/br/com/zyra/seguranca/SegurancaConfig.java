@@ -80,7 +80,13 @@ public class SegurancaConfig {
                         // erros que o Spring encaminha internamente para /error mantêm o status real
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
+                        // lista com as missões desativadas: só admin.
+                        // PRECISA vir antes da regra pública abaixo: para o "/missoes/{id}",
+                        // a palavra "todas" seria só mais um id, e a lista ficaria aberta a todos
+                        .requestMatchers(HttpMethod.GET, "/missoes/todas").hasRole(ADMIN)
+
                         // públicos: visitante, usuário e admin
+                        // (no detalhe, missão desativada responde 404 para quem não é admin: regra do MissaoBO)
                         .requestMatchers(HttpMethod.GET, "/missoes", "/missoes/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/contatos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/autenticacao/login").permitAll()
@@ -93,7 +99,7 @@ public class SegurancaConfig {
 
                         // só admin
                         .requestMatchers(HttpMethod.POST, "/missoes").hasRole(ADMIN)
-                        .requestMatchers(HttpMethod.PUT, "/missoes/{id}").hasRole(ADMIN)
+                        .requestMatchers(HttpMethod.PUT, "/missoes/{id}", "/missoes/{id}/ativacao").hasRole(ADMIN)
                         .requestMatchers(HttpMethod.DELETE, "/missoes/{id}").hasRole(ADMIN)
                         // leitura e exclusão de contatos (GET /contatos, GET e DELETE /contatos/{id})
                         .requestMatchers("/contatos", "/contatos/**").hasRole(ADMIN)

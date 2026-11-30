@@ -17,6 +17,7 @@ import PaginaEntrar from './pages/PaginaEntrar'
 import PaginaCriarConta from './pages/PaginaCriarConta'
 import PaginaPrivacidade from './pages/PaginaPrivacidade'
 import PaginaAdmin from './pages/PaginaAdmin'
+import PaginaMissoesAdmin from './pages/PaginaMissoesAdmin'
 import PaginaConta from './pages/PaginaConta'
 import PaginaPerfil from './pages/PaginaPerfil'
 import PaginaContatosAdmin from './pages/PaginaContatosAdmin'
@@ -45,15 +46,18 @@ const router = createBrowserRouter([
       { path: 'criar-conta', element: <PaginaCriarConta /> },
       { path: 'privacidade', element: <PaginaPrivacidade /> },
       { path: 'missoes/:id', element: <PaginaDetalheMissao /> },
-      // só para admin (painel, cadastro e edição de missão, mensagens de contato):
+      // endereço antigo do cadastro de missão: continua funcionando para não quebrar links
+      // ("nova" é texto fixo, então tem prioridade sobre "missoes/:id")
+      { path: 'missoes/nova', element: <Navigate to="/admin/missoes/nova" replace /> },
+      // só para admin (painel, missões, mensagens de contato):
       // sem sessão, o RotaAdmin manda para o /entrar; usuário vai para /conta
-      // ("nova" é texto fixo, então continua com prioridade sobre ":id")
       {
         element: <RotaAdmin />,
         children: [
           { path: 'admin', element: <PaginaAdmin /> },
-          { path: 'missoes/nova', element: <PaginaCadastroMissao /> },
-          { path: 'missoes/:id/editar', element: <PaginaEdicaoMissao /> },
+          { path: 'admin/missoes', element: <PaginaMissoesAdmin /> },
+          { path: 'admin/missoes/nova', element: <PaginaCadastroMissao /> },
+          { path: 'admin/missoes/:id/editar', element: <PaginaEdicaoMissao /> },
           { path: 'admin/contatos', element: <PaginaContatosAdmin /> },
         ],
       },

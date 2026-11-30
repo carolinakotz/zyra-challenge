@@ -8,15 +8,12 @@ public class Missao {
     private String nomeMissao;
     private String requisito;
     private Conquista conquista;
+    // false = desativada: some do catálogo, mas continua no banco
+    private boolean ativa;
+    private ValidacaoMissao validacao;
+    private FrequenciaMissao frequencia;
 
     public Missao() {
-    }
-
-    public Missao(Long id, String nomeMissao, String requisito, Conquista conquista) {
-        this.id = id;
-        this.nomeMissao = nomeMissao;
-        this.requisito = requisito;
-        this.conquista = conquista;
     }
 
     public Long getId() {
@@ -49,5 +46,29 @@ public class Missao {
 
     public void setConquista(Conquista conquista) {
         this.conquista = conquista;
+    }
+
+    public boolean isAtiva() {
+        return ativa;
+    }
+
+    public void setAtiva(boolean ativa) {
+        this.ativa = ativa;
+    }
+
+    public ValidacaoMissao getValidacao() {
+        return validacao;
+    }
+
+    public void setValidacao(ValidacaoMissao validacao) {
+        this.validacao = validacao;
+    }
+
+    public FrequenciaMissao getFrequencia() {
+        return frequencia;
+    }
+
+    public void setFrequencia(FrequenciaMissao frequencia) {
+        this.frequencia = frequencia;
     }
 }

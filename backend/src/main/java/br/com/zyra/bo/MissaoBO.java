@@ -2,13 +2,17 @@ package br.com.zyra.bo;
 
 import br.com.zyra.dao.ConquistaDAO;
 import br.com.zyra.dao.MissaoDAO;
+import br.com.zyra.dto.AtivacaoMissaoEntradaDTO;
 import br.com.zyra.dto.ConquistaSaidaDTO;
 import br.com.zyra.dto.MissaoEntradaDTO;
 import br.com.zyra.dto.MissaoSaidaDTO;
 import br.com.zyra.exception.RecursoNaoEncontradoException;
 import br.com.zyra.exception.RegraNegocioException;
 import br.com.zyra.model.Conquista;
+import br.com.zyra.model.FrequenciaMissao;
 import br.com.zyra.model.Missao;
+import br.com.zyra.model.ValidacaoMissao;
+import br.com.zyra.seguranca.UsuarioAtual;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,12 +39,18 @@ public class MissaoBO {
 
     private static final int TAMANHO_MINIMO_NOME = 3;
 
+    // valores de uma missão nova quando o cadastro não informa outros
+    public static final ValidacaoMissao VALIDACAO_PADRAO = ValidacaoMissao.MANUAL;
+    public static final FrequenciaMissao FREQUENCIA_PADRAO = FrequenciaMissao.UNICA;
+
     private final MissaoDAO missaoDAO;
     private final ConquistaDAO conquistaDAO;
+    private final UsuarioAtual usuarioAtual;
 
-    public MissaoBO(MissaoDAO missaoDAO, ConquistaDAO conquistaDAO) {
+    public MissaoBO(MissaoDAO missaoDAO, ConquistaDAO conquistaDAO, UsuarioAtual usuarioAtual) {
         this.missaoDAO = missaoDAO;
         this.conquistaDAO = conquistaDAO;
+        this.usuarioAtual = usuarioAtual;
     }
 
     // cadastra a missão com a conquista padrão de 20 pontos
@@ -64,6 +74,10 @@ public class MissaoBO {
 
         Missao missao = converterParaModel(dto);
         missao.setId(missaoDAO.proximoId());
+        // toda missão nova nasce ativa; sem validação ou frequência informadas, valem os padrões
+        missao.setAtiva(true);
+        missao.setValidacao(dto.validacao() == null ? VALIDACAO_PADRAO : dto.validacao());
+        missao.setFrequencia(dto.frequencia() == null ? FREQUENCIA_PADRAO : dto.frequencia());
         missaoDAO.inserir(missao);
 
         // a missão precisa existir antes da conquista, por causa da FK
@@ -74,15 +88,34 @@ public class MissaoBO {
         return converterParaDTO(missao);
     }
 
+    // só o admin chega aqui (SegurancaConfig); edita também missões desativadas
     public MissaoSaidaDTO atualizar(Long id, MissaoEntradaDTO dto) {
         validar(dto);
+        Missao atual = buscarMissao(id);
 
         Missao missao = converterParaModel(dto);
         missao.setId(id);
+        missao.setAtiva(atual.isAtiva());
+        // validação ou frequência não informadas mantêm o valor atual (quem chama do jeito antigo não muda nada)
+        missao.setValidacao(dto.validacao() == null ? atual.getValidacao() : dto.validacao());
+        missao.setFrequencia(dto.frequencia() == null ? atual.getFrequencia() : dto.frequencia());
         if (!missaoDAO.atualizar(missao)) {
             throw new RecursoNaoEncontradoException("Missão não encontrada.");
         }
 
+        missao.setConquista(buscarConquista(id));
+        return converterParaDTO(missao);
+    }
+
+    // ativa ou desativa a missão (só admin). Missão desativada some do catálogo, mas continua no banco
+    public MissaoSaidaDTO alterarAtivacao(Long id, AtivacaoMissaoEntradaDTO dto) {
+        if (dto == null || dto.ativa() == null) {
+            throw new RegraNegocioException("Informe se a missão fica ativa (true) ou desativada (false).");
+        }
+        Missao missao = buscarMissao(id);
+        missaoDAO.atualizarAtivacao(id, dto.ativa());
+
+        missao.setAtiva(dto.ativa());
         missao.setConquista(buscarConquista(id));
         return converterParaDTO(missao);
     }
@@ -101,15 +134,30 @@ public class MissaoBO {
         missaoDAO.excluir(id);
     }
 
+    // rota pública: missão desativada responde 404 para visitante e usuário (como se não existisse);
+    // o admin vê qualquer missão, para poder editar e reativar
     public MissaoSaidaDTO buscarPorId(Long id) {
         Missao missao = buscarMissao(id);
+        if (!missao.isAtiva() && !usuarioAtual.ehAdmin()) {
+            throw new RecursoNaoEncontradoException("Missão não encontrada.");
+        }
         missao.setConquista(buscarConquista(id));
         return converterParaDTO(missao);
     }
 
+    // catálogo público (GET /missoes): só missões ativas, para todos os perfis
+    public List<MissaoSaidaDTO> listarAtivas(Integer pagina, Integer tamanho) {
+        return listar(true, pagina, tamanho);
+    }
+
+    // lista do admin (GET /missoes/todas): inclui as desativadas
+    public List<MissaoSaidaDTO> listarTodas(Integer pagina, Integer tamanho) {
+        return listar(false, pagina, tamanho);
+    }
+
     // lista uma página de missões, cada uma já com a sua conquista (uma consulta só no DAO)
     // pagina e tamanho podem vir nulos: aí valem PAGINA_PADRAO e TAMANHO_PADRAO
-    public List<MissaoSaidaDTO> listarTodos(Integer pagina, Integer tamanho) {
+    private List<MissaoSaidaDTO> listar(boolean somenteAtivas, Integer pagina, Integer tamanho) {
         int paginaFinal = pagina == null ? PAGINA_PADRAO : pagina;
         int tamanhoFinal = tamanho == null ? TAMANHO_PADRAO : tamanho;
 
@@ -122,7 +170,7 @@ public class MissaoBO {
         // pedir mais que o máximo não é erro: só recebe o máximo
         tamanhoFinal = Math.min(tamanhoFinal, TAMANHO_MAXIMO);
 
-        return missaoDAO.listarTodos(paginaFinal, tamanhoFinal).stream()
+        return missaoDAO.listar(somenteAtivas, paginaFinal, tamanhoFinal).stream()
                 .map(this::converterParaDTO)
                 .toList();
     }
@@ -153,7 +201,8 @@ public class MissaoBO {
         return conquistas.isEmpty() ? null : conquistas.get(0);
     }
 
-    // DTO de entrada -> model (sem id e sem conquista; quem preenche é o BO)
+    // DTO de entrada -> model (só nome e requisito; id, conquista, ativação, validação e frequência
+    // são preenchidos pelo BO, porque dependem de ser cadastro ou edição)
     private Missao converterParaModel(MissaoEntradaDTO dto) {
         Missao missao = new Missao();
         missao.setNomeMissao(dto.nomeMissao().trim());
@@ -167,6 +216,7 @@ public class MissaoBO {
         ConquistaSaidaDTO conquistaDTO = conquista == null
                 ? null
                 : new ConquistaSaidaDTO(conquista.getIdConquista(), conquista.getPontosRecompensa(), conquista.getIdMissao());
-        return new MissaoSaidaDTO(missao.getId(), missao.getNomeMissao(), missao.getRequisito(), conquistaDTO);
+        return new MissaoSaidaDTO(missao.getId(), missao.getNomeMissao(), missao.getRequisito(), conquistaDTO,
+                missao.isAtiva(), missao.getValidacao(), missao.getFrequencia());
     }
 }

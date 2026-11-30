@@ -119,7 +119,7 @@ function Cabecalho() {
               key={link.caminho}
               className="w-full border-b border-separator-light last:border-b-0 desktop:w-auto desktop:border-none"
             >
-              {/* Início só fica ativo exatamente em "/"; Missões continua ativo em /missoes/nova, /missoes/3... */}
+              {/* Início só fica ativo exatamente em "/"; Missões continua ativo em /missoes/3... */}
               <NavLink
                 to={link.caminho}
                 end={link.caminho === '/'}

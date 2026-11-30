@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { Navigate, useParams } from 'react-router'
 import { useFetch } from '../hooks/useFetch'
 import { buscarMissao } from '../services/missaoService'
+import BotaoVoltar from '../components/BotaoVoltar'
 import CabecalhoPagina from '../components/CabecalhoPagina'
 import EstadoRequisicao from '../components/EstadoRequisicao'
 import FormularioMissao from '../components/FormularioMissao'
@@ -35,7 +36,11 @@ function EdicaoMissao({ id }: { id: number }) {
           aria-label="Editar missão"
           className="mx-auto max-w-[1300px] p-[3.2rem_1.6rem_5.2rem] mobile-lg:p-[4.8rem_2.4rem_6.4rem] tablet:p-[5.6rem_4rem_7.2rem] desktop:p-[6.4rem_6.4rem_8rem]"
         >
-          <CabecalhoPagina titulo="Editar missão:" descricao="Altere o nome ou o requisito da missão." />
+          {/* mesmo "← Voltar" do detalhe da missão: volta para a página de onde o admin veio */}
+          <div className="mx-auto mb-[2.4rem] max-w-[76rem]">
+            <BotaoVoltar />
+          </div>
+          <CabecalhoPagina titulo="Editar missão:" descricao="Altere o nome, o requisito, a validação ou a frequência da missão." />
           {/* o formulário só monta com a missão carregada, para já nascer preenchido */}
           <FormularioMissao modo="edicao" missao={dados} />
         </section>
