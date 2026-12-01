@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 // representa uma linha da tabela ZYRA2_RESGATE: uma conversão de pontos em saldo de transporte
 // dinheiro sempre em centavos inteiros (valorCentavos), nunca double
 // pontosTotal = pontosConvertidos + pontosTaxa (é o que sai do saldo)
+// nomeUsuario não é coluna da tabela: vem da ZYRA2_USUARIO (JOIN) só na lista do admin
 // as datas estão em UTC
 public class Resgate {
 
@@ -20,6 +21,7 @@ public class Resgate {
     // preenchidos quando o admin cancela (estorno)
     private LocalDateTime dataCancelamento;
     private Long idCancelador;
+    private String nomeUsuario;
 
     public Resgate() {
     }
@@ -110,5 +112,13 @@ public class Resgate {
 
     public void setIdCancelador(Long idCancelador) {
         this.idCancelador = idCancelador;
+    }
+
+    public String getNomeUsuario() {
+        return nomeUsuario;
+    }
+
+    public void setNomeUsuario(String nomeUsuario) {
+        this.nomeUsuario = nomeUsuario;
     }
 }

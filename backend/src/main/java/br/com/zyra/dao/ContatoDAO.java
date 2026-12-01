@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -108,6 +109,22 @@ public class ContatoDAO {
             }
         } catch (SQLException e) {
             throw new AcessoDadosException("Erro ao buscar o contato.", e);
+        }
+    }
+
+    // quantas mensagens chegaram no intervalo [inicio, fim) em UTC (painel do admin)
+    public long contarNoPeriodo(LocalDateTime inicio, LocalDateTime fim) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_CONTATO WHERE DATA_ENVIO >= ? AND DATA_ENVIO < ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setTimestamp(1, Timestamp.valueOf(inicio));
+            comando.setTimestamp(2, Timestamp.valueOf(fim));
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao contar os contatos.", e);
         }
     }
 

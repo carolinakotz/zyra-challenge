@@ -107,6 +107,13 @@ public class SegurancaConfig {
                         .requestMatchers("/realizacoes", "/realizacoes/**").hasRole(ADMIN)
                         // leitura e exclusão de contatos (GET /contatos, GET e DELETE /contatos/{id})
                         .requestMatchers("/contatos", "/contatos/**").hasRole(ADMIN)
+                        // gestão de usuários (lista, detalhe, bloquear e desbloquear).
+                        // o POST /usuarios (criar conta) continua público pela regra mais acima
+                        .requestMatchers("/usuarios", "/usuarios/**").hasRole(ADMIN)
+                        // resgates de todos os usuários e cancelamento com estorno
+                        .requestMatchers("/resgates", "/resgates/**").hasRole(ADMIN)
+                        // contadores do painel
+                        .requestMatchers(HttpMethod.GET, "/painel").hasRole(ADMIN)
 
                         // regra padrão: tudo que não foi liberado acima exige admin.
                         // endpoint novo começa fechado e só é aberto de propósito

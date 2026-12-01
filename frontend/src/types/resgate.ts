@@ -33,3 +33,11 @@ export interface ResgateSaidaDTO {
   status: StatusResgate
   dataResgate: string
 }
+
+// um resgate na lista do admin (GET /resgates e resposta do PUT /resgates/{id}/cancelamento)
+// traz o NOME de quem resgatou, nunca o e-mail; dataCancelamento só existe em resgate CANCELADO
+export interface ResgateAdminSaidaDTO extends ResgateSaidaDTO {
+  idUsuario: number
+  nomeUsuario: string
+  dataCancelamento: string | null
+}

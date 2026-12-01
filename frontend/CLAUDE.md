@@ -207,6 +207,12 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - **Dinheiro em centavos inteiros**: a API manda `valorCentavos` e o front só formata com `formatarCentavos`
   (`utils/`). Nenhuma conta de dinheiro, taxa ou total no front; o `resgatarPontos` envia **só**
   `{ pontosConvertidos }`. Rótulos e regras de exibição do resgate ficam em `utils/rotulosResgate.ts`.
+- `/admin` mostra os contadores do `GET /painel` (`ContadoresPainel`, cada número com link para a área) e os atalhos.
+- `/admin/usuarios`: busca por nome ou e-mail e lista paginada (`?busca=&pagina=` na URL), com o total do
+  `X-Total-Count`. `/admin/usuarios/:id`: resumo (saldo, missões aprovadas, resgates concluídos) e "Bloquear conta" /
+  "Desbloquear conta" com confirmação. Conta excluída não mostra botão. Rótulos do estado em `utils/rotulosConta.ts`.
+- `/admin/resgates`: filtro `?status=` (todos, concluídos, cancelados), contador e "Cancelar resgate" com confirmação
+  (os pontos voltam como estorno). Mostra o nome de quem resgatou, com link para o detalhe do usuário; nunca o e-mail.
 
 ### Ícones
 
