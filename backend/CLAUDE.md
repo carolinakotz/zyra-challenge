@@ -213,6 +213,47 @@ aprovação (já foi no envio). Headers que o frontend precisa ler (`Location`, 
 **Exclusão de conta** (`ContaBO.excluir`, `@Transactional`): trava o usuário → confere a senha → realizações
 pendentes viram `CANCELADA` → todos os comprovantes são apagados → anonimização. O extrato continua existindo.
 
+## Resgates de pontos
+
+Tabela `ZYRA2_RESGATE` (script `08-resgates.sql`; status `CONCLUIDO`/`CANCELADO`, enum `StatusResgate`). O script
+também cria a FK de `ZYRA2_MOVIMENTO_PONTOS.ID_RESGATE` para ela. A integração com a RecargaPay é **simulada**: o
+resgate é concluído na hora, com um código fictício.
+
+| Endpoint                              | Quem    | Observação |
+|---------------------------------------|---------|------------|
+| `GET /conta/resgates/simulacao?pontos=` | usuário | 200 `ResgateSimulacaoSaidaDTO` (`pontosConvertidos`, `pontosTaxa`, `pontosTotal`, `valorCentavos`, `saldo`, `saldoSuficiente`). Não grava nada |
+| `POST /conta/resgates`                | usuário | Corpo `ResgateEntradaDTO` (**só `pontosConvertidos`**). 201 com `ResgateSaidaDTO` (inclui `codigoRecarga`), sem `Location`. 5 por hora por IP |
+| `GET /conta/resgates`                 | usuário | `?pagina=&tamanho=`; histórico do usuário do token, mais recentes primeiro |
+
+As rotas ficam no `ResgateResource` (`/conta/resgates`), cobertas pela regra `/conta/**` do `SegurancaConfig`
+(admin recebe 403).
+
+**Dinheiro sempre em centavos inteiros** (`int valorCentavos`; nunca `double`, `float` ou `BigDecimal` com
+casas). Valor, taxa e total **nunca vêm do front**: se o corpo mandar `valorCentavos`, ele é ignorado.
+
+Fórmulas do `ResgateBO` (constantes no topo da classe), com `P` = pontos convertidos:
+
+| Grandeza        | Fórmula                                  | Exemplo (P = 600) |
+|-----------------|------------------------------------------|-------------------|
+| Regras de `P`   | `P >= 600`, `P % 50 == 0`, `P <= 1.000.000` → senão 400 | — |
+| `valorCentavos` | `(P / 50) * 46` (divisão exata)          | 552 (R$ 5,52) |
+| `pontosTaxa`    | `Math.ceilDiv(P * 15L, 100)` (15%, para cima) | 90 |
+| `pontosTotal`   | `P + pontosTaxa` (é o débito no extrato)  | 690 |
+
+Mensagens: fora das regras → 400 `"O resgate deve ser de no mínimo 600 pontos, em múltiplos de 50."`;
+acima do teto → 400 `"O resgate deve ser de no máximo 1.000.000 pontos."` (o teto evita estourar o `int`).
+
+**Ordem no `ResgateBO.resgatar`** (`@Transactional`):
+
+1. Trava a linha do usuário (`UsuarioDAO.travarPorId`).
+2. Regras de `P` → senão 400.
+3. Saldo (lido já com a trava) < `pontosTotal` → 409 `"Saldo de pontos insuficiente para este resgate."`.
+4. Código `ZYRA-XXXX-XXXX` com `SecureRandom` (alfabeto sem 0/O/1/I/L), conferido no banco; até 5 tentativas.
+5. Grava o resgate `CONCLUIDO` e o `DEBITO` de `pontosTotal` no extrato, com `ID_RESGATE` e a descrição
+   `"Resgate: R$ 5,52 (600 pts + 90 pts de taxa)"` (reais formatados só com contas de inteiros).
+
+A simulação repete as regras de `P` (400), mas não trava: o saldo dela é só informativo, e o resgate confere de novo.
+
 ## Convenções de nomes
 
 Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` da raiz).
