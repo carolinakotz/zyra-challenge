@@ -3,6 +3,7 @@ package br.com.zyra.bo;
 import br.com.zyra.dao.MovimentoPontosDAO;
 import br.com.zyra.dao.ResgateDAO;
 import br.com.zyra.dao.UsuarioDAO;
+import br.com.zyra.dto.ResgateAdminSaidaDTO;
 import br.com.zyra.dto.ResgateEntradaDTO;
 import br.com.zyra.dto.ResgateSaidaDTO;
 import br.com.zyra.dto.ResgateSimulacaoSaidaDTO;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -26,6 +28,7 @@ import java.util.Locale;
 // regras de resgate: converter pontos em saldo de transporte (integração com a RecargaPay simulada)
 // o usuário é SEMPRE o do token (UsuarioAtual); valor, taxa e total SEMPRE são calculados aqui,
 // nunca vêm da requisição. Dinheiro sempre em centavos inteiros (nada de double)
+// também tem a lista e o cancelamento (com estorno) do admin
 @Service
 public class ResgateBO {
 
@@ -46,6 +49,8 @@ public class ResgateBO {
             "O resgate deve ser de no mínimo 600 pontos, em múltiplos de 50.";
     private static final String MENSAGEM_ACIMA_DO_MAXIMO = "O resgate deve ser de no máximo 1.000.000 pontos.";
     private static final String MENSAGEM_SALDO_INSUFICIENTE = "Saldo de pontos insuficiente para este resgate.";
+    private static final String MENSAGEM_NAO_ENCONTRADO = "Resgate não encontrado.";
+    private static final String MENSAGEM_JA_CANCELADO = "Este resgate já foi cancelado.";
 
     // código simulado no formato ZYRA-XXXX-XXXX
     // sem 0/O, 1/I/L: letras e números fáceis de confundir ao ler ou digitar
@@ -141,6 +146,54 @@ public class ResgateBO {
                 .toList();
     }
 
+    // lista do admin: resgates de todos os usuários, dos mais recentes para os mais antigos; status nulo = todos
+    public List<ResgateAdminSaidaDTO> listarTodos(StatusResgate status, Integer pagina, Integer tamanho) {
+        int paginaFinal = validarPagina(pagina);
+        int tamanhoFinal = validarTamanho(tamanho);
+        return resgateDAO.listarTodos(status, paginaFinal, tamanhoFinal).stream()
+                .map(this::converterParaAdminDTO)
+                .toList();
+    }
+
+    // total da lista do admin; vai no header X-Total-Count
+    public long contarTodos(StatusResgate status) {
+        return resgateDAO.contar(status);
+    }
+
+    // cancelamento pelo admin, numa transação: resgate CANCELADO + ESTORNO no extrato, ou nada.
+    // o extrato é um livro-razão: o débito continua lá, e o estorno devolve o mesmo total (convertidos + taxa).
+    // ordem (mesma da aprovação de realizações):
+    //   1. busca o resgate (404)   2. trava o usuário DONO dele   3. lê o resgate de novo, já com a trava
+    //   4. já cancelado -> 409     5. UPDATE ... WHERE STATUS = 'CONCLUIDO' (0 linhas -> 409)   6. estorno
+    // ler de novo é o que importa: se outro admin (ou um clique duplo) cancelou enquanto esta requisição
+    // esperava a trava, aqui ele já aparece cancelado. O índice único (ID_RESGATE, TIPO) do extrato
+    // é a última garantia: um segundo estorno do mesmo resgate seria recusado pelo banco
+    @Transactional
+    public ResgateAdminSaidaDTO cancelar(Long idResgate) {
+        Resgate encontrado = resgateDAO.buscarPorId(idResgate)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(MENSAGEM_NAO_ENCONTRADO));
+
+        usuarioDAO.travarPorId(encontrado.getIdUsuario());
+
+        Resgate resgate = resgateDAO.buscarPorId(idResgate)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(MENSAGEM_NAO_ENCONTRADO));
+        if (resgate.getStatus() != StatusResgate.CONCLUIDO) {
+            throw new ConflitoException(MENSAGEM_JA_CANCELADO);
+        }
+
+        LocalDateTime agoraUtc = LocalDateTime.now(ZoneOffset.UTC);
+        Long idAdmin = usuarioAtual.idUsuario();
+        if (!resgateDAO.cancelar(idResgate, idAdmin, agoraUtc)) {
+            throw new ConflitoException(MENSAGEM_JA_CANCELADO);
+        }
+        resgate.setStatus(StatusResgate.CANCELADO);
+        resgate.setDataCancelamento(agoraUtc);
+        resgate.setIdCancelador(idAdmin);
+
+        estornar(resgate, agoraUtc);
+        return converterParaAdminDTO(resgate);
+    }
+
     // resultado das contas de um resgate (tudo em inteiros)
     private record Calculo(int pontosConvertidos, int pontosTaxa, int pontosTotal, int valorCentavos) {
     }
@@ -180,6 +233,21 @@ public class ResgateBO {
         debito.setDescricao(limitar(descricao, DESCRICAO_MAXIMO));
         debito.setDataMovimento(resgate.getDataResgate());
         movimentoPontosDAO.inserir(debito);
+    }
+
+    // grava o estorno do resgate cancelado: devolve o total que foi debitado (convertidos + taxa)
+    private void estornar(Resgate resgate, LocalDateTime dataUtc) {
+        MovimentoPontos estorno = new MovimentoPontos();
+        estorno.setIdMovimento(movimentoPontosDAO.proximoId());
+        estorno.setIdUsuario(resgate.getIdUsuario());
+        estorno.setTipo(TipoMovimento.ESTORNO);
+        estorno.setPontos(resgate.getPontosTotal());
+        estorno.setIdResgate(resgate.getIdResgate());
+        // ex.: "Estorno: resgate de R$ 5,52 cancelado"
+        estorno.setDescricao(limitar("Estorno: resgate de " + formatarReais(resgate.getValorCentavos())
+                + " cancelado", DESCRICAO_MAXIMO));
+        estorno.setDataMovimento(dataUtc);
+        movimentoPontosDAO.inserir(estorno);
     }
 
     // sorteia códigos até achar um que nenhum resgate usa (o UNIQUE do banco é a última garantia)
@@ -227,9 +295,20 @@ public class ResgateBO {
         return texto.length() <= maximo ? texto : texto.substring(0, maximo);
     }
 
+    private Instant paraInstant(LocalDateTime dataUtc) {
+        return dataUtc == null ? null : dataUtc.toInstant(ZoneOffset.UTC);
+    }
+
     private ResgateSaidaDTO converterParaDTO(Resgate resgate) {
         return new ResgateSaidaDTO(resgate.getIdResgate(), resgate.getPontosConvertidos(), resgate.getPontosTaxa(),
                 resgate.getPontosTotal(), resgate.getValorCentavos(), resgate.getCodigoRecarga(), resgate.getStatus(),
-                resgate.getDataResgate() == null ? null : resgate.getDataResgate().toInstant(ZoneOffset.UTC));
+                paraInstant(resgate.getDataResgate()));
+    }
+
+    private ResgateAdminSaidaDTO converterParaAdminDTO(Resgate resgate) {
+        return new ResgateAdminSaidaDTO(resgate.getIdResgate(), resgate.getIdUsuario(), resgate.getNomeUsuario(),
+                resgate.getPontosConvertidos(), resgate.getPontosTaxa(), resgate.getPontosTotal(),
+                resgate.getValorCentavos(), resgate.getCodigoRecarga(), resgate.getStatus(),
+                paraInstant(resgate.getDataResgate()), paraInstant(resgate.getDataCancelamento()));
     }
 }

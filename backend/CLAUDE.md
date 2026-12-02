@@ -254,6 +254,35 @@ acima do teto → 400 `"O resgate deve ser de no máximo 1.000.000 pontos."` (o 
 
 A simulação repete as regras de `P` (400), mas não trava: o saldo dela é só informativo, e o resgate confere de novo.
 
+## Administração: usuários, resgates e painel
+
+Só `ADMIN` (`/usuarios/**`, `/resgates/**` e `GET /painel` no `SegurancaConfig`; o `POST /usuarios` continua
+público pela regra que vem antes). Os `PUT` entram no limite geral de escrita do admin no `LimiteRequisicoesFilter`.
+
+| Endpoint                          | Observação |
+|-----------------------------------|------------|
+| `GET /usuarios`                   | `?busca=&pagina=&tamanho=`; só contas `USUARIO` (admins não aparecem), cadastros mais novos primeiro. `UsuarioAdminSaidaDTO`: **só** `idUsuario`, `nome`, `email`, `status`, `dataCadastro`. Total no `X-Total-Count` |
+| `GET /usuarios/{id}`              | `UsuarioDetalheSaidaDTO`: os mesmos campos + `saldo`, `totalRealizacoes` (aprovadas), `totalResgates` (concluídos). Admin ou inexistente → 404 `"Usuário não encontrado."` |
+| `PUT /usuarios/{id}/status`       | Corpo `{"status": "ATIVO" \| "BLOQUEADO"}`; 200 com o detalhe. `EXCLUIDO`, a própria conta ou conta de admin → 400; conta excluída → 409. Mesmo estado → 200 sem mudar nada |
+| `GET /resgates`                   | `?status=` (opcional; sem ele, todos), `pagina`, `tamanho`; mais recentes primeiro. `ResgateAdminSaidaDTO` traz o **nome** do usuário, nunca o e-mail. Total no `X-Total-Count` |
+| `PUT /resgates/{id}/cancelamento` | Sem corpo; 200 com o resgate `CANCELADO`. Inexistente → 404 `"Resgate não encontrado."`; já cancelado → 409 `"Este resgate já foi cancelado."` |
+| `GET /painel`                     | `PainelSaidaDTO`: `realizacoesPendentes`, `usuariosAtivos` (`USUARIO` + `ATIVO`), `resgatesMes` (concluídos no mês), `contatosSemana` (segunda a domingo). Mês e semana em `America/Sao_Paulo` |
+
+- **Busca de usuários:** o `UsuarioBO` passa o texto para minúsculas e escapa `\`, `%` e `_`; o `UsuarioDAO`
+  usa `LOWER(NOME) LIKE ? ESCAPE '\' OR EMAIL LIKE ? ESCAPE '\'`. O valor vai sempre como parâmetro. Até 100 caracteres.
+- **Bloqueio:** o `UPDATE` só muda contas `USUARIO` que não estão `EXCLUIDO` (o `WHERE` repete a regra do BO).
+  O efeito é imediato: o `UsuarioAtivoFilter` confere o estado em toda requisição com token (403).
+
+**Ordem no `ResgateBO.cancelar`** (`@Transactional`, mesma ideia da aprovação de realizações):
+
+1. Busca o resgate → senão 404.
+2. Trava o usuário **dono** do resgate (`UsuarioDAO.travarPorId`).
+3. **Lê o resgate de novo**; se não estiver `CONCLUIDO` → 409.
+4. `UPDATE ... SET STATUS = 'CANCELADO', DATA_CANCELAMENTO, ID_CANCELADOR WHERE STATUS = 'CONCLUIDO'` (0 linhas → 409).
+5. `ESTORNO` de `pontosTotal` (convertidos + taxa) no extrato, com `ID_RESGATE` e a descrição
+   `"Estorno: resgate de R$ 5,52 cancelado"`. O débito original continua (livro-razão); o índice único
+   `(ID_RESGATE, TIPO)` impede um segundo estorno.
+
 ## Convenções de nomes
 
 Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` da raiz).

@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import CabecalhoPagina from '../components/CabecalhoPagina'
+import ContadoresPainel from '../components/ContadoresPainel'
 
 interface AreaAdmin {
   caminho: string
@@ -28,6 +29,18 @@ const AREAS: AreaAdmin[] = [
     icone: 'fa-clipboard-check',
   },
   {
+    caminho: '/admin/usuarios',
+    titulo: 'Usuários',
+    descricao: 'Buscar contas, ver o resumo de cada uma e bloquear ou desbloquear.',
+    icone: 'fa-users',
+  },
+  {
+    caminho: '/admin/resgates',
+    titulo: 'Resgates',
+    descricao: 'Acompanhar os resgates de pontos e cancelar, devolvendo os pontos.',
+    icone: 'fa-bus',
+  },
+  {
     caminho: '/admin/contatos',
     titulo: 'Mensagens de contato',
     descricao: 'Ler e excluir as mensagens enviadas pelo site.',
@@ -35,14 +48,16 @@ const AREAS: AreaAdmin[] = [
   },
 ]
 
-// painel do admin: por enquanto, atalhos para as áreas de administração
+// painel do admin: contadores do programa e atalhos para as áreas de administração
 function PaginaAdmin() {
   return (
     <section
       aria-label="Painel admin"
       className="mx-auto max-w-[1300px] p-[3.2rem_1.6rem_5.2rem] mobile-lg:p-[4.8rem_2.4rem_6.4rem] tablet:p-[5.6rem_4rem_7.2rem] desktop:p-[6.4rem_6.4rem_8rem]"
     >
-      <CabecalhoPagina titulo="Painel admin:" descricao="Escolha uma área para administrar." />
+      <CabecalhoPagina titulo="Painel admin:" descricao="Acompanhe o programa e escolha uma área para administrar." />
+
+      <ContadoresPainel />
 
       <ul className="mx-auto grid max-w-[100rem] gap-[2.4rem] tablet:grid-cols-2">
         {AREAS.map((area) => (

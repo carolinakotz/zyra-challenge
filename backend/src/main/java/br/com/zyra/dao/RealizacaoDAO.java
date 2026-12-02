@@ -232,6 +232,22 @@ public class RealizacaoDAO {
         }
     }
 
+    // quantas realizações do usuário estão com o status (detalhe do usuário no admin)
+    public long contarPorUsuarioEStatus(Long idUsuario, StatusRealizacao status) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_REALIZACAO WHERE ID_USUARIO = ? AND STATUS = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, idUsuario);
+            comando.setString(2, status.name());
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao contar as realizações do usuário.", e);
+        }
+    }
+
     // grava a avaliação do admin (APROVADA ou RECUSADA), mas SÓ se a realização ainda estiver PENDENTE.
     // devolve false quando nada mudou (já avaliada ou inexistente): é a última garantia contra avaliar duas vezes
     public boolean avaliar(Long idRealizacao, StatusRealizacao novoStatus, String motivoRecusa, Long idAvaliador,

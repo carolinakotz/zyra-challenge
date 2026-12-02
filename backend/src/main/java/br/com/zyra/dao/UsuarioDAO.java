@@ -18,6 +18,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 // único lugar com SQL da tabela ZYRA2_USUARIO
@@ -214,6 +216,97 @@ public class UsuarioDAO {
         } catch (SQLException e) {
             throw new AcessoDadosException("Erro ao verificar se existe admin.", e);
         }
+    }
+
+    // lista do admin: uma página das contas de USUARIO (admins não aparecem), dos cadastros mais novos
+    // para os mais antigos. busca nula = todas; senão procura no nome ou no e-mail, sem diferenciar
+    // maiúsculas de minúsculas. O BO já manda a busca em minúsculas e com %, _ e \ escapados
+    public List<Usuario> listarUsuarios(String busca, int pagina, int tamanho) {
+        String sql = "SELECT " + COLUNAS + " FROM ZYRA2_USUARIO WHERE PERFIL = ? " + filtroBusca(busca)
+                + "ORDER BY DATA_CRIACAO DESC, ID_USUARIO DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            int indice = preencherFiltro(comando, busca);
+            // long para a conta não estourar com uma página muito alta
+            comando.setLong(indice++, (long) pagina * tamanho);
+            comando.setInt(indice, tamanho);
+            try (ResultSet resultado = comando.executeQuery()) {
+                List<Usuario> usuarios = new ArrayList<>();
+                while (resultado.next()) {
+                    usuarios.add(converter(resultado));
+                }
+                return usuarios;
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao listar os usuários.", e);
+        }
+    }
+
+    // total da busca do admin (mesmo filtro do listarUsuarios); vai no header X-Total-Count
+    public long contarUsuarios(String busca) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_USUARIO WHERE PERFIL = ? " + filtroBusca(busca);
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            preencherFiltro(comando, busca);
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao contar os usuários.", e);
+        }
+    }
+
+    // quantas contas existem com o perfil e o estado (contador do painel do admin)
+    public long contarPorPerfilEStatus(Perfil perfil, StatusConta status) {
+        String sql = "SELECT COUNT(*) FROM ZYRA2_USUARIO WHERE PERFIL = ? AND STATUS = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, perfil.name());
+            comando.setString(2, status.name());
+            try (ResultSet resultado = comando.executeQuery()) {
+                resultado.next();
+                return resultado.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao contar os usuários.", e);
+        }
+    }
+
+    // bloqueio e desbloqueio pelo admin. Só muda contas de USUARIO que não foram excluídas:
+    // o WHERE é a última garantia (admin e conta EXCLUIDO nunca mudam por aqui).
+    // false indica que nada mudou
+    public boolean atualizarStatus(Long idUsuario, StatusConta status) {
+        String sql = "UPDATE ZYRA2_USUARIO SET STATUS = ?, DATA_ATUALIZACAO = SYSTIMESTAMP "
+                + "WHERE ID_USUARIO = ? AND PERFIL = ? AND STATUS <> ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, status.name());
+            comando.setLong(2, idUsuario);
+            comando.setString(3, Perfil.USUARIO.name());
+            comando.setString(4, StatusConta.EXCLUIDO.name());
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao alterar o estado da conta.", e);
+        }
+    }
+
+    // trecho do WHERE da busca do admin. Só o texto fixo entra no SQL: o valor buscado vai como parâmetro
+    // ESCAPE '\': o BO escapa %, _ e \, para que sejam procurados como texto comum
+    private String filtroBusca(String busca) {
+        return busca == null ? "" : "AND (LOWER(NOME) LIKE ? ESCAPE '\\' OR EMAIL LIKE ? ESCAPE '\\') ";
+    }
+
+    // preenche o perfil e, se houver busca, os dois parâmetros do LIKE; devolve o próximo índice livre
+    private int preencherFiltro(PreparedStatement comando, String busca) throws SQLException {
+        int indice = 1;
+        comando.setString(indice++, Perfil.USUARIO.name());
+        if (busca != null) {
+            String padrao = "%" + busca + "%";
+            comando.setString(indice++, padrao);
+            comando.setString(indice++, padrao);
+        }
+        return indice;
     }
 
     // trava a linha do usuário até o fim da transação (commit ou rollback).
