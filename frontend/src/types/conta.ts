@@ -11,6 +11,8 @@ export interface ContaSaidaDTO {
   dataCadastro: string
   saldo: number
   pontosEmAnalise: number
+  // false nas contas criadas pelo Google: sem troca de senha, e a exclusão é confirmada pelo Google
+  possuiSenha: boolean
 }
 
 // o que o frontend envia no PUT /conta (só o nome pode mudar)
@@ -25,6 +27,8 @@ export interface SenhaEntradaDTO {
 }
 
 // o que o frontend envia no POST /conta/exclusao
+// conta com senha: senha; conta criada pelo Google: credencialGoogle (token novo do botão do Google)
 export interface ExclusaoContaEntradaDTO {
-  senha: string
+  senha?: string
+  credencialGoogle?: string
 }

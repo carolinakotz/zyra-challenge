@@ -26,7 +26,9 @@ const BLOCOS: BlocoTexto[] = [
     titulo: 'Quais dados coletamos',
     paragrafos: [
       'Na criação da conta: nome, e-mail, senha e a data em que você aceitou estes termos. A senha é guardada de forma criptografada: nem a equipe do Zyra consegue vê-la.',
+      'Se você entrar com o Google: recebemos do Google apenas o seu nome, o seu e-mail e um código que identifica a sua conta Google. Nesse caso, a conta não tem senha no Zyra, e o Google não recebe nenhum dado das suas missões ou dos seus pontos.',
       'No formulário de contato: nome, e-mail, telefone (opcional) e a mensagem enviada.',
+      'Para impedir robôs, o formulário de contato e a criação de conta com senha usam o Google reCAPTCHA (a caixa "Não sou um robô"). Ele recebe do seu navegador as informações de que precisa para essa verificação e segue a Política de Privacidade e os Termos de Serviço do Google. Os dados que você digita no formulário não são enviados ao Google.',
     ],
   },
   {

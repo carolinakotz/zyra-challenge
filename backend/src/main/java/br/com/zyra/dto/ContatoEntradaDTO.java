@@ -52,7 +52,13 @@ public record ContatoEntradaDTO(
         // campo isca: fica escondido no formulário, então uma pessoa real nunca preenche.
         // Sem validação aqui: quem confere é o ContatoBO, que recusa o envio se vier preenchido.
         // Não é gravado no banco nem volta na resposta.
-        String site
+        String site,
+
+        // código da caixa "Não sou um robô" (reCAPTCHA), conferido com o Google no ContatoBO.
+        // Não é gravado no banco nem volta na resposta.
+        @NotBlank(message = "Confirme que você não é um robô.", groups = ContatoEntradaDTO.Obrigatorio.class)
+        @Size(max = 4096, message = "Confirme que você não é um robô.", groups = ContatoEntradaDTO.Tamanho.class)
+        String tokenCaptcha
 ) {
 
     // grupos de validação (só servem para definir a ordem do @GroupSequence)

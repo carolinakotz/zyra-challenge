@@ -12,6 +12,7 @@ import br.com.zyra.dto.UsuarioEntradaDTO;
 import br.com.zyra.exception.ConflitoException;
 import br.com.zyra.exception.RecursoNaoEncontradoException;
 import br.com.zyra.exception.RegraNegocioException;
+import br.com.zyra.integracao.RecaptchaCliente;
 import br.com.zyra.model.Perfil;
 import br.com.zyra.model.StatusConta;
 import br.com.zyra.model.StatusRealizacao;
@@ -57,10 +58,11 @@ public class UsuarioBO {
     private final AutenticacaoBO autenticacaoBO;
     private final PasswordEncoder passwordEncoder;
     private final UsuarioAtual usuarioAtual;
+    private final RecaptchaCliente recaptchaCliente;
 
     public UsuarioBO(UsuarioDAO usuarioDAO, MovimentoPontosDAO movimentoPontosDAO, RealizacaoDAO realizacaoDAO,
                      ResgateDAO resgateDAO, AutenticacaoBO autenticacaoBO, PasswordEncoder passwordEncoder,
-                     UsuarioAtual usuarioAtual) {
+                     UsuarioAtual usuarioAtual, RecaptchaCliente recaptchaCliente) {
         this.usuarioDAO = usuarioDAO;
         this.movimentoPontosDAO = movimentoPontosDAO;
         this.realizacaoDAO = realizacaoDAO;
@@ -68,12 +70,16 @@ public class UsuarioBO {
         this.autenticacaoBO = autenticacaoBO;
         this.passwordEncoder = passwordEncoder;
         this.usuarioAtual = usuarioAtual;
+        this.recaptchaCliente = recaptchaCliente;
     }
 
     // cria a conta e já devolve o token, para a pessoa entrar logada (mesma resposta do login)
     // o perfil é SEMPRE USUARIO: nunca vem da requisição
+    // o CAPTCHA é confirmado antes de conferir o e-mail: um robô não consegue testar
+    // quais e-mails já têm conta (resposta 409) sem passar pela caixa "Não sou um robô"
     public LoginSaidaDTO cadastrar(UsuarioEntradaDTO dto) {
         validar(dto);
+        recaptchaCliente.confirmar(dto.tokenCaptcha());
 
         String email = AutenticacaoBO.normalizarEmail(dto.email());
         // domínio usado nos e-mails das contas excluídas: se alguém cadastrasse

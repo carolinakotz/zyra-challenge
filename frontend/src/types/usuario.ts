@@ -9,6 +9,8 @@ export interface UsuarioEntradaDTO {
   email: string
   senha: string
   aceiteTermos: boolean
+  // código da caixa "Não sou um robô" (reCAPTCHA); o backend confere com o Google
+  tokenCaptcha: string
 }
 
 // estados da conta (enum StatusConta do backend)

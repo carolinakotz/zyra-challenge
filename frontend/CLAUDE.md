@@ -44,6 +44,8 @@ com F5 ou link direto.
 | Variável       | Onde                                                    | Uso                    |
 |----------------|---------------------------------------------------------|------------------------|
 | `VITE_API_URL` | `.env` local; painel da Vercel em produção (URL do Render) | Endereço base da API. |
+| `VITE_GOOGLE_CLIENT_ID` | `.env` local; painel da Vercel | Client id do "Entrar com Google" (o mesmo `GOOGLE_CLIENT_ID` do backend). Opcional: vazia, os botões do Google não aparecem. |
+| `VITE_RECAPTCHA_SITE_KEY` | `.env` local; painel da Vercel | Chave do site do reCAPTCHA v2 (pública). Sem ela, o contato e o cadastro com senha não conseguem enviar. A chave **secreta** fica só no backend. |
 
 - **Não guarda segredo, e nunca deve guardar**: o Vite grava o valor no JavaScript do build, então
   qualquer pessoa consegue lê-lo no navegador. Mudar o valor exige um novo deploy.
@@ -140,7 +142,9 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Card da calculadora: `card-shape-alt` + `bg-card-dark-green`; texto `text-text-light-yellow` e `text-card-green`.
 - Botão primário (`BotaoPrimario`): `rounded-lg bg-button-pink text-white shadow-botao`, `hover:scale-[1.06]`.
   Botões menores (calcular, tentar novamente): `rounded-controle`, `shadow-botao-forte`, `hover:scale-105`.
-- Avisos depois de uma ação: `MensagemRetorno` (centralizado, cores `sucesso-*` / `erro-*`).
+- Avisos depois de uma ação: `MensagemRetorno` (centralizado, cores `sucesso-*` / `erro-*`). Quando aparece ou muda
+  de texto, rola a página: aviso no começo da página → volta ao topo; aviso mais abaixo → rola até ele
+  (`scroll-mt` para não ficar sob o cabeçalho fixo). Sem animação com `prefers-reduced-motion`.
   Para mostrar um aviso na lista de missões depois de navegar, mandar um `AvisoNavegacao`
   (`{ mensagem, tipo }`, em `types/navegacao.ts`) no `state` do `navigate`/`<Navigate>`.
 - Missão não encontrada (404) ou id inválido no endereço: voltar para `/missoes` com
@@ -174,6 +178,18 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   puder abri-la; senão, usuário vai para `/conta` e admin para `/admin`.
 - Área do usuário: `/conta` (boas-vindas com o nome e atalhos) e `/conta/perfil` (dados, troca de senha e
   "Excluir minha conta" com confirmação por senha). Nenhuma chamada de `contaService` envia id.
+- Login com Google: `BotaoGoogle` carrega o script oficial (`accounts.google.com/gsi/client?hl=pt-BR`, uma vez só) e
+  desenha o botão oficial do Google; `EntrarComGoogle` junta o separador "ou", o botão e a chamada
+  `entrarComGoogle` (`POST /autenticacao/google`, que devolve o mesmo `LoginSaidaDTO`). Fica no `/entrar` e no
+  `/criar-conta`; no cadastro, o botão só funciona com o aceite dos termos marcado (`inert` até lá). Tipos da
+  biblioteca do Google em `types/googleIdentity.ts`; client id em `utils/configGoogle.ts`.
+- CAPTCHA: `CampoCaptcha` desenha a caixa "Não sou um robô" do Google reCAPTCHA v2 (script
+  `www.google.com/recaptcha/api.js?render=explicit&hl=pt-BR`, uma vez só; versão compacta em tela estreita).
+  Fica no `FormularioContato` e no `FormularioCriarConta`, ligado ao `react-hook-form` por um `Controller`
+  (`tokenCaptcha` obrigatório). O código só vale uma vez: depois de cada envio, o formulário muda a prop `reinicio`
+  e a caixa recomeça. Tipos da biblioteca em `types/recaptcha.ts`; chave do site em `utils/configGoogle.ts`.
+- Conta criada pelo Google (`possuiSenha: false` no `GET /conta`): o perfil troca o formulário de senha por um aviso,
+  e "Excluir minha conta" confirma pelo botão do Google (`{ credencialGoogle }`) no lugar da senha.
 - Depois de excluir a conta: navegar para `/` com um `AvisoNavegacao` e só então limpar a sessão
   (`sair()`), para o `RotaUsuario` não mandar para o `/entrar`. A `PaginaInicio` mostra o aviso.
 - Datas só com dia (`"2026-11-30"`) são formatadas com `formatarData` (`utils/`), sem `new Date()`,

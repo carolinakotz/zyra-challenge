@@ -11,6 +11,8 @@ export interface ContatoEntradaDTO {
   mensagem: string
   // campo isca: escondido de pessoas, só robôs preenchem (o backend recusa se vier com texto)
   site: string
+  // código da caixa "Não sou um robô" (reCAPTCHA); o backend confere com o Google
+  tokenCaptcha: string
 }
 
 // o que a API devolve depois de gravar a mensagem

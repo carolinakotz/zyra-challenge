@@ -7,6 +7,7 @@ import { excluirConta } from '../../services/contaService'
 import type { ExclusaoContaEntradaDTO } from '../../types/conta'
 import type { AvisoNavegacao } from '../../types/navegacao'
 import BlocoPerfil from '../BlocoPerfil'
+import BotaoGoogle from '../BotaoGoogle'
 import CampoTexto from '../CampoTexto'
 import MensagemRetorno from '../MensagemRetorno'
 
@@ -16,13 +17,20 @@ const CLASSE_BOTAO_PERIGO =
 const CLASSE_BOTAO_CANCELAR =
   'block w-full rounded-controle border-[1.5px] border-separator-dark px-[2.4rem] py-[1.3rem] text-center font-texto text-[1.5rem] font-semibold text-title transition-transform duration-300 hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-70 mobile-lg:text-[1.6rem]'
 
-// bloco "Excluir minha conta": avisa o que acontece e pede a senha para confirmar
+interface BlocoExclusaoContaProps {
+  // false nas contas criadas pelo Google: a confirmação é feita pelo botão do Google, no lugar da senha
+  possuiSenha: boolean
+}
+
+// bloco "Excluir minha conta": avisa o que acontece e pede a senha (ou a conta Google) para confirmar
 // a confirmação só aparece depois do primeiro clique, para ninguém excluir sem querer
-function BlocoExclusaoConta() {
+function BlocoExclusaoConta({ possuiSenha }: BlocoExclusaoContaProps) {
   const { sair } = useSessao()
   const navigate = useNavigate()
   const [confirmando, setConfirmando] = useState(false)
   const [erroApi, setErroApi] = useState<string | null>(null)
+  // confirmação pelo Google em andamento (a conta sem senha não usa o formulário)
+  const [excluindoGoogle, setExcluindoGoogle] = useState(false)
 
   const {
     register,
@@ -37,6 +45,7 @@ function BlocoExclusaoConta() {
     reset({ senha: '' })
   }
 
+  // conta com senha: { senha }; conta criada pelo Google: { credencialGoogle }
   async function enviar(valores: ExclusaoContaEntradaDTO) {
     setErroApi(null)
     try {
@@ -48,6 +57,13 @@ function BlocoExclusaoConta() {
     } catch (e) {
       setErroApi(e instanceof ErroApi ? e.message : 'Não foi possível excluir a conta. Tente novamente.')
     }
+  }
+
+  // o Google devolveu um token novo da conta da pessoa: o backend confere se é a mesma conta Google
+  async function confirmarComGoogle(credencialGoogle: string) {
+    setExcluindoGoogle(true)
+    await enviar({ credencialGoogle })
+    setExcluindoGoogle(false)
   }
 
   return (
@@ -67,7 +83,28 @@ function BlocoExclusaoConta() {
         </button>
       )}
 
-      {confirmando && (
+      {confirmando && !possuiSenha && (
+        <>
+          {erroApi && <MensagemRetorno tipo="erro" texto={erroApi} />}
+
+          <p className="font-texto text-[1.5rem] leading-[1.7] text-text-dark">
+            Sua conta entra pelo Google. Para confirmar a exclusão, escolha de novo a sua conta Google no botão abaixo.
+          </p>
+          <div inert={excluindoGoogle} className={excluindoGoogle ? 'opacity-50' : undefined}>
+            <BotaoGoogle texto="continue_with" aoReceberCredencial={confirmarComGoogle} />
+          </div>
+          {excluindoGoogle && (
+            <p role="status" className="text-center font-texto text-[1.4rem] text-text-dark">
+              Excluindo...
+            </p>
+          )}
+          <button type="button" onClick={cancelar} disabled={excluindoGoogle} className={CLASSE_BOTAO_CANCELAR}>
+            Cancelar
+          </button>
+        </>
+      )}
+
+      {confirmando && possuiSenha && (
         <>
           {erroApi && <MensagemRetorno tipo="erro" texto={erroApi} />}
 

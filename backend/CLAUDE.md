@@ -31,9 +31,10 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
 | `dao`       | Único lugar com SQL. Converte `ResultSet` em `model`.                                                     | `MissaoDAO`, `UsuarioDAO`                     |
 | `bo`        | Regras de negócio: validações, cálculo de pontos, conversão de pontos em saldo, recarga. Converte DTO ↔ model. | `MissaoBO`, `RecargaBO`                  |
 | `resource`  | Controllers REST (`@RestController`). Finos: recebem DTO, chamam o BO, devolvem DTO e o status HTTP.      | `MissaoResource`, `UsuarioResource`           |
-| `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `ContaBloqueadaException` (vira HTTP 403), `AcessoDadosException` (falha no banco, vira HTTP 500), `TratadorGlobalExceptions` |
+| `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `ContaBloqueadaException` (vira HTTP 403), `TokenGoogleInvalidoException` (vira HTTP 401), `AcessoDadosException` (falha no banco, vira HTTP 500), `ServicoIndisponivelException` (serviço externo fora do ar, vira HTTP 503), `TratadorGlobalExceptions` |
 | `filter`    | Filtros que rodam antes dos resources em toda requisição (ex.: CORS para o frontend).                     | `CorsFilter`                                  |
-| `seguranca` | Regras de acesso, JWT, estado da conta e o utilitário do usuário logado.                                  | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual` |
+| `integracao`| Clientes de serviços externos chamados pelos BOs (tempo limite curto; falha fechada → 503).               | `RecaptchaCliente`                            |
+| `seguranca` | Regras de acesso, JWT, estado da conta, o utilitário do usuário logado e a conferência do token do Google. | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual`, `VerificadorTokenGoogle` |
 
 ### Regras do DAO
 
@@ -102,7 +103,7 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 
 - Público. Limite de **3 cadastros por hora por IP** no `LimiteRequisicoesFilter`.
 - `UsuarioEntradaDTO`: `nome` (2 a 80), `email` (até 100), `senha` (8 a 72), `aceiteTermos` (precisa
-  ser `true`). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
+  ser `true`), `tokenCaptcha` (obrigatório; ver "CAPTCHA"). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
 - O `UsuarioBO` sempre grava perfil `USUARIO` e estado `ATIVO`, com o e-mail em minúsculas, a senha
   em BCrypt e a data do aceite dos termos.
 - E-mail já cadastrado → 409 `"Este e-mail já está cadastrado."`. Além da conferência do BO, o
@@ -111,6 +112,40 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 - Responde **201 com o mesmo `LoginSaidaDTO` do login**: a pessoa já entra logada. Exceção à regra do
   header `Location`: não há URL do usuário para apontar (o próprio usuário lê a conta em `/conta`).
 
+### CAPTCHA (`integracao/RecaptchaCliente`)
+
+- Google **reCAPTCHA v2** (caixa "Não sou um robô") no `POST /contatos` e no `POST /usuarios`. O cadastro pelo
+  Google não usa CAPTCHA (o próprio Google já confere a conta).
+- O DTO tem `tokenCaptcha` (`@NotBlank`, até 4096); o BO chama `RecaptchaCliente.confirmar(token)` **depois** da
+  validação dos campos e **antes** de gravar. No cadastro, vem antes da conferência do e-mail, para robôs não
+  descobrirem quais e-mails têm conta.
+- `confirmar` faz `POST https://www.google.com/recaptcha/api/siteverify` (`secret` + `response`, sem `remoteip`)
+  com tempo limite de 3 s (conexão) e 5 s (leitura). `success` diferente de `true` → 400
+  `"Confirme que você não é um robô."`; Google fora do ar → 503 (falha fechada: nunca aprova sem confirmar).
+- O código vale 2 minutos e só pode ser conferido uma vez: o frontend reinicia a caixa depois de cada envio.
+
+### Login com Google (`POST /autenticacao/google`)
+
+- Público. Limite de **10 a cada 15 minutos por IP** no `LimiteRequisicoesFilter`.
+- Corpo `LoginGoogleEntradaDTO`: `credencial` (o ID token que o botão oficial do Google entrega ao
+  frontend) e `aceiteTermos` (só exigido quando a conta vai ser criada). Responde **200 com o mesmo
+  `LoginSaidaDTO`** do login com senha.
+- `seguranca/VerificadorTokenGoogle` confere o token como pede a documentação do Google Identity
+  Services: assinatura RS256 com as chaves de `https://www.googleapis.com/oauth2/v3/certs`, `iss`
+  (`accounts.google.com` ou `https://accounts.google.com`), `aud` igual ao `GOOGLE_CLIENT_ID` e `exp`.
+  **Não é um `@Bean` do tipo `JwtDecoder`**: o único `JwtDecoder` do app é o do token do Zyra (HS256),
+  usado pelo Spring Security.
+- Ordem no `AutenticacaoBO.entrarComGoogle`:
+  1. Token inválido, vencido ou de outro client → 401 `"Não foi possível confirmar sua conta Google. Tente novamente."`.
+  2. `email_verified` diferente de `true` → 400 (impede tomar a conta de alguém com um e-mail não verificado).
+  3. Conta com o mesmo `GOOGLE_SUB` → entra.
+  4. Senão, conta com o mesmo e-mail → liga o `GOOGLE_SUB` a ela (`UPDATE ... WHERE GOOGLE_SUB IS NULL`), sem duplicar.
+     Se ela já estiver ligada a outra conta Google → 409.
+  5. Senão, sem `aceiteTermos = true` → 400; com o aceite, cria conta `USUARIO`, `ATIVO`, **sem senha**.
+- Em todos os casos: conta `BLOQUEADO` → 403; conta `ADMIN` → 400 `"Contas de administrador entram com e-mail e senha."`.
+- Google fora do ar (não deu para buscar as chaves) → 503.
+- Conta sem senha (`SENHA_HASH` nulo) no login com senha responde igual a senha errada (401): o hash falso é usado.
+
 ### Área do usuário (`/conta`)
 
 Só perfil `USUARIO` (`/conta` e `/conta/**` no `SegurancaConfig`); admin recebe 403. **Nenhuma rota recebe
@@ -118,10 +153,10 @@ id**: o `ContaBO` sempre usa o id do `UsuarioAtual`.
 
 | Endpoint               | Corpo                         | Resposta | Observação |
 |------------------------|-------------------------------|----------|------------|
-| `GET /conta`           | —                             | 200 `ContaSaidaDTO` (`nome`, `email`, `dataCadastro` só com a data) | |
+| `GET /conta`           | —                             | 200 `ContaSaidaDTO` (`nome`, `email`, `dataCadastro` só com a data, `possuiSenha`) | `possuiSenha` é `false` nas contas criadas pelo Google |
 | `PUT /conta`           | `ContaEntradaDTO` (`nome`)    | 200 `ContaSaidaDTO` | Só o nome muda; o e-mail é o login |
-| `PUT /conta/senha`     | `SenhaEntradaDTO` (`senhaAtual`, `novaSenha`) | 204 | Senha atual errada → 400 `"A senha atual está incorreta."`. 5 a cada 15 min por IP |
-| `POST /conta/exclusao` | `ExclusaoContaEntradaDTO` (`senha`) | 204 | Senha errada → 400. 5 a cada 15 min por IP |
+| `PUT /conta/senha`     | `SenhaEntradaDTO` (`senhaAtual`, `novaSenha`) | 204 | Senha atual errada → 400 `"A senha atual está incorreta."`. Conta sem senha → 400. 5 a cada 15 min por IP |
+| `POST /conta/exclusao` | `ExclusaoContaEntradaDTO` (`senha` ou `credencialGoogle`) | 204 | Conta com senha: senha errada → 400. Conta sem senha: token do Google da **mesma** conta (`sub`), gerado há no máximo 5 minutos; senão 400 (nunca 401, que encerraria a sessão no frontend). 5 a cada 15 min por IP |
 
 Exclusão da conta = **anonimização** (a linha continua existindo, sem identificar a pessoa):
 
@@ -130,6 +165,7 @@ Exclusão da conta = **anonimização** (a linha continua existindo, sem identif
 | `NOME`       | `Conta excluída` |
 | `EMAIL`      | `excluido-<id>@zyra.invalid` (mantém o `UNIQUE` e libera o e-mail para um novo cadastro) |
 | `SENHA_HASH` | `CONTA-EXCLUIDA` (não é um hash BCrypt: nenhuma senha confere) |
+| `GOOGLE_SUB` | `NULL` (a conta Google fica livre; entrar com ela de novo cria uma conta nova) |
 | `STATUS`     | `EXCLUIDO` (o token antigo passa a receber 401 no `UsuarioAtivoFilter`) |
 
 O domínio `@zyra.invalid` é reservado: o cadastro recusa e-mails com ele (`ContaBO.DOMINIO_RESERVADO`).
@@ -312,6 +348,7 @@ Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` d
 | Id inexistente                                   | 404    | `RecursoNaoEncontradoException`, com mensagem em português com acento. |
 | Requisição válida, mas em conflito com o estado atual (ex.: já realizada, saldo insuficiente) | 409 | `ConflitoException`, com mensagem em português com acento. |
 | Conta bloqueada (no login ou com token)          | 403    | `ContaBloqueadaException` no login; `UsuarioAtivoFilter` com token. |
+| Serviço externo fora do ar (ex.: Google)         | 503    | `ServicoIndisponivelException`; a causa vai só para o log. |
 
 Quem traduz exceção em status é o `@RestControllerAdvice` do pacote `exception`, não o resource.
 
@@ -336,8 +373,9 @@ O schema Oracle da FIAP é compartilhado e já tem tabelas de outros projetos (`
 - Scripts SQL ficam em `backend/db/`, numerados na ordem de execução (`01-schema.sql`, ...).
 
 `ZYRA2_USUARIO`: `ID_USUARIO`, `NOME` (obrigatório, sem valor padrão), `EMAIL` (`UNIQUE`, minúsculas),
-`SENHA_HASH`, `PERFIL` (`USUARIO`/`ADMIN`), `STATUS` (`ATIVO`/`BLOQUEADO`/`EXCLUIDO`, padrão `ATIVO`),
-`DATA_CRIACAO`, `DATA_ACEITE_TERMOS` (nula para o admin), `DATA_ATUALIZACAO`.
+`SENHA_HASH` (nula nas contas criadas pelo Google), `GOOGLE_SUB` (`UNIQUE`, id da conta Google), `PERFIL` (`USUARIO`/`ADMIN`), `STATUS` (`ATIVO`/`BLOQUEADO`/`EXCLUIDO`, padrão `ATIVO`),
+`DATA_CRIACAO`, `DATA_ACEITE_TERMOS` (nula para o admin), `DATA_ATUALIZACAO`. A restrição
+`ZYRA2_CK_USUARIO_LOGIN` exige senha ou conta Google em toda conta que não está `EXCLUIDO`.
 
 ## Configuração do banco
 
@@ -375,6 +413,13 @@ Regras do `CORS_ORIGENS`:
 
 As variáveis do banco (`DB_URL`, `DB_USER`, `DB_PASSWORD`) continuam sem valor padrão e seguem a
 regra de credenciais do `CLAUDE.md` da raiz.
+
+Variáveis **sem valor padrão** além das do banco (sem elas, a aplicação não inicia):
+
+| Variável           | Segredo? | Uso |
+|--------------------|----------|-----|
+| `GOOGLE_CLIENT_ID` | Não (o frontend usa o mesmo valor), mas fica fora do código | Client id do "Entrar com Google"; o `aud` do token do Google precisa ser igual a ele |
+| `RECAPTCHA_SECRET` | **Sim**: nunca em código, log, exemplo ou commit | Chave secreta (legacy secret key) do reCAPTCHA, usada só no `siteverify` |
 
 ## Testes
 

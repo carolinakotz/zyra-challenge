@@ -1,16 +1,19 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { useSessao } from '../../hooks/useSessao'
 import { ErroApi } from '../../services/api'
 import { cadastrarUsuario } from '../../services/usuarioService'
+import CampoCaptcha from '../CampoCaptcha'
 import CampoTexto from '../CampoTexto'
+import EntrarComGoogle from '../EntrarComGoogle'
 import MensagemRetorno from '../MensagemRetorno'
 
 // mesmo padrão de e-mail do FormularioLogin e do FormularioContato
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 const MENSAGEM_TERMOS = 'É preciso aceitar os termos de uso e a política de privacidade.'
+const MENSAGEM_CAPTCHA = 'Confirme que você não é um robô.'
 
 // tira espaços das pontas (a senha é enviada exatamente como foi digitada)
 const removerEspacos = (valor: string) => valor.trim()
@@ -22,6 +25,7 @@ interface ValoresCriarConta {
   senha: string
   confirmacaoSenha: string
   aceiteTermos: boolean
+  tokenCaptcha: string
 }
 
 // formulário de cadastro; depois de criar a conta, a PaginaCriarConta percebe a sessão e redireciona
@@ -33,19 +37,26 @@ function FormularioCriarConta() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<ValoresCriarConta>({
-    defaultValues: { nome: '', email: '', senha: '', confirmacaoSenha: '', aceiteTermos: false },
+    defaultValues: { nome: '', email: '', senha: '', confirmacaoSenha: '', aceiteTermos: false, tokenCaptcha: '' },
   })
+  // muda depois de cada envio com erro: o código do CAPTCHA só vale uma vez, então a caixa é reiniciada
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0)
 
-  async function enviar({ nome, email, senha, aceiteTermos }: ValoresCriarConta) {
+  // o mesmo aceite vale para o cadastro com o Google (o botão só funciona com ele marcado)
+  const aceiteTermosMarcado = useWatch({ control, name: 'aceiteTermos' })
+
+  async function enviar({ nome, email, senha, aceiteTermos, tokenCaptcha }: ValoresCriarConta) {
     setErroApi(null)
 
     try {
       // o perfil não é enviado: o backend sempre cria a conta como USUARIO
-      entrar(await cadastrarUsuario({ nome, email, senha, aceiteTermos }))
+      entrar(await cadastrarUsuario({ nome, email, senha, aceiteTermos, tokenCaptcha }))
     } catch (e) {
       setErroApi(e instanceof ErroApi ? e.message : 'Não foi possível criar a conta. Tente novamente.')
+      setReinicioCaptcha((atual) => atual + 1)
     }
   }
 
@@ -144,6 +155,21 @@ function FormularioCriarConta() {
           </small>
         </div>
 
+        {/* caixa "Não sou um robô": o cadastro com senha só sai com o código do Google */}
+        <Controller
+          name="tokenCaptcha"
+          control={control}
+          rules={{ required: MENSAGEM_CAPTCHA }}
+          render={({ field, fieldState }) => (
+            <CampoCaptcha
+              id="cadastro-captcha"
+              aoMudar={field.onChange}
+              erro={fieldState.error?.message}
+              reinicio={reinicioCaptcha}
+            />
+          )}
+        />
+
         <hr className="h-[1.5px] border-none bg-separator-light" aria-hidden="true" />
 
         {/* mesmo botão verde de largura total dos outros formulários */}
@@ -155,6 +181,9 @@ function FormularioCriarConta() {
           {isSubmitting ? 'Criando conta...' : 'Criar conta'}
         </button>
       </form>
+
+      {/* "Cadastrar com Google": só aparece com VITE_GOOGLE_CLIENT_ID */}
+      <EntrarComGoogle modo="cadastrar" aceiteTermos={aceiteTermosMarcado} />
     </>
   )
 }
