@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { ErroApi } from '../../services/api'
 import { cadastrarContato } from '../../services/contatoService'
 import type { ContatoEntradaDTO, RetornoEnvio } from '../../types/contato'
+import CampoCaptcha from '../CampoCaptcha'
 import CampoTexto from '../CampoTexto'
 import CampoTextarea from '../CampoTextarea'
 import MensagemRetorno from '../MensagemRetorno'
@@ -15,6 +16,8 @@ const REGEX_TELEFONE = /^\(\d{2}\)\s?\d{4,5}-\d{4}$/
 
 // tempo que a mensagem de sucesso ou erro fica na tela
 const TEMPO_MENSAGEM_MS = 5000
+
+const MENSAGEM_CAPTCHA = 'Confirme que você não é um robô.'
 
 const MENSAGEM_SUCESSO = 'Mensagem enviada com sucesso! Em breve entraremos em contato.'
 // usada só quando o erro não veio da API (a API manda a própria mensagem)
@@ -31,6 +34,7 @@ interface ValoresFormulario {
   telefone: string
   mensagem: string
   site: string
+  tokenCaptcha: string
 }
 
 function FormularioContato() {
@@ -38,10 +42,13 @@ function FormularioContato() {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors, isSubmitting },
-  } = useForm<ValoresFormulario>()
+  } = useForm<ValoresFormulario>({ defaultValues: { tokenCaptcha: '' } })
 
   const [retorno, setRetorno] = useState<RetornoEnvio | null>(null)
+  // muda depois de cada envio: o código do CAPTCHA só vale uma vez, então a caixa é reiniciada
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0)
 
   // esconde a mensagem depois de alguns segundos
   useEffect(() => {
@@ -65,6 +72,7 @@ function FormularioContato() {
       telefone: valores.telefone === '' ? null : valores.telefone,
       mensagem: valores.mensagem,
       site: valores.site,
+      tokenCaptcha: valores.tokenCaptcha,
     }
 
     try {
@@ -74,6 +82,8 @@ function FormularioContato() {
     } catch (e) {
       // em caso de erro os campos continuam preenchidos, para a pessoa não digitar tudo de novo
       setRetorno({ tipo: 'erro', texto: e instanceof ErroApi ? e.message : MENSAGEM_ERRO_GENERICA })
+    } finally {
+      setReinicioCaptcha((atual) => atual + 1)
     }
   }
 
@@ -170,6 +180,21 @@ function FormularioContato() {
           <input id="contato-site" type="text" tabIndex={-1} autoComplete="off" {...register('site')} />
         </div>
 
+        {/* caixa "Não sou um robô": o envio só sai com o código do Google */}
+        <Controller
+          name="tokenCaptcha"
+          control={control}
+          rules={{ required: MENSAGEM_CAPTCHA }}
+          render={({ field, fieldState }) => (
+            <CampoCaptcha
+              id="contato-captcha"
+              aoMudar={field.onChange}
+              erro={fieldState.error?.message}
+              reinicio={reinicioCaptcha}
+            />
+          )}
+        />
+
         <hr className="h-[1.5px] border-none bg-separator-light" aria-hidden="true" />
 
         <button
@@ -184,7 +209,7 @@ function FormularioContato() {
       {/* aviso de privacidade (LGPD): para que os dados do formulário são usados */}
       <p className="mt-[1.6rem] text-center font-texto text-[1.3rem] text-text-dark">
         Usamos seus dados apenas para responder a esta mensagem. Não enviamos e-mails automáticos nem
-        compartilhamos suas informações com terceiros.
+        compartilhamos suas informações com terceiros. A verificação contra robôs é feita pelo Google reCAPTCHA.
       </p>
     </>
   )

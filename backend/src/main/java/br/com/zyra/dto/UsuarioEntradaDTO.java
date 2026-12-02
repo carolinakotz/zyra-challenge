@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 // SEM campo "perfil": toda conta criada aqui é USUARIO. Se a requisição mandar "perfil",
 // o campo é ignorado (não existe neste record)
 // nome até 80 e e-mail até 100 (tamanho das colunas); senha de 8 a 72 (72 é o limite do BCrypt)
+// tokenCaptcha: código da caixa "Não sou um robô" (reCAPTCHA), conferido com o Google no UsuarioBO
 public record UsuarioEntradaDTO(
 
         @NotBlank(message = "Informe o nome.")
@@ -27,6 +28,10 @@ public record UsuarioEntradaDTO(
 
         @NotNull(message = "É preciso aceitar os termos de uso e a política de privacidade.")
         @AssertTrue(message = "É preciso aceitar os termos de uso e a política de privacidade.")
-        Boolean aceiteTermos
+        Boolean aceiteTermos,
+
+        @NotBlank(message = "Confirme que você não é um robô.")
+        @Size(max = 4096, message = "Confirme que você não é um robô.")
+        String tokenCaptcha
 ) {
 }

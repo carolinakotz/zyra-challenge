@@ -33,6 +33,7 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
 | `resource`  | Controllers REST (`@RestController`). Finos: recebem DTO, chamam o BO, devolvem DTO e o status HTTP.      | `MissaoResource`, `UsuarioResource`           |
 | `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `ContaBloqueadaException` (vira HTTP 403), `TokenGoogleInvalidoException` (vira HTTP 401), `AcessoDadosException` (falha no banco, vira HTTP 500), `ServicoIndisponivelException` (serviço externo fora do ar, vira HTTP 503), `TratadorGlobalExceptions` |
 | `filter`    | Filtros que rodam antes dos resources em toda requisição (ex.: CORS para o frontend).                     | `CorsFilter`                                  |
+| `integracao`| Clientes de serviços externos chamados pelos BOs (tempo limite curto; falha fechada → 503).               | `RecaptchaCliente`                            |
 | `seguranca` | Regras de acesso, JWT, estado da conta, o utilitário do usuário logado e a conferência do token do Google. | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual`, `VerificadorTokenGoogle` |
 
 ### Regras do DAO
@@ -102,7 +103,7 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 
 - Público. Limite de **3 cadastros por hora por IP** no `LimiteRequisicoesFilter`.
 - `UsuarioEntradaDTO`: `nome` (2 a 80), `email` (até 100), `senha` (8 a 72), `aceiteTermos` (precisa
-  ser `true`). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
+  ser `true`), `tokenCaptcha` (obrigatório; ver "CAPTCHA"). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
 - O `UsuarioBO` sempre grava perfil `USUARIO` e estado `ATIVO`, com o e-mail em minúsculas, a senha
   em BCrypt e a data do aceite dos termos.
 - E-mail já cadastrado → 409 `"Este e-mail já está cadastrado."`. Além da conferência do BO, o
@@ -110,6 +111,18 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
   caso de dois cadastros iguais chegarem ao mesmo tempo.
 - Responde **201 com o mesmo `LoginSaidaDTO` do login**: a pessoa já entra logada. Exceção à regra do
   header `Location`: não há URL do usuário para apontar (o próprio usuário lê a conta em `/conta`).
+
+### CAPTCHA (`integracao/RecaptchaCliente`)
+
+- Google **reCAPTCHA v2** (caixa "Não sou um robô") no `POST /contatos` e no `POST /usuarios`. O cadastro pelo
+  Google não usa CAPTCHA (o próprio Google já confere a conta).
+- O DTO tem `tokenCaptcha` (`@NotBlank`, até 4096); o BO chama `RecaptchaCliente.confirmar(token)` **depois** da
+  validação dos campos e **antes** de gravar. No cadastro, vem antes da conferência do e-mail, para robôs não
+  descobrirem quais e-mails têm conta.
+- `confirmar` faz `POST https://www.google.com/recaptcha/api/siteverify` (`secret` + `response`, sem `remoteip`)
+  com tempo limite de 3 s (conexão) e 5 s (leitura). `success` diferente de `true` → 400
+  `"Confirme que você não é um robô."`; Google fora do ar → 503 (falha fechada: nunca aprova sem confirmar).
+- O código vale 2 minutos e só pode ser conferido uma vez: o frontend reinicia a caixa depois de cada envio.
 
 ### Login com Google (`POST /autenticacao/google`)
 
@@ -406,6 +419,7 @@ Variáveis **sem valor padrão** além das do banco (sem elas, a aplicação nã
 | Variável           | Segredo? | Uso |
 |--------------------|----------|-----|
 | `GOOGLE_CLIENT_ID` | Não (o frontend usa o mesmo valor), mas fica fora do código | Client id do "Entrar com Google"; o `aud` do token do Google precisa ser igual a ele |
+| `RECAPTCHA_SECRET` | **Sim**: nunca em código, log, exemplo ou commit | Chave secreta (legacy secret key) do reCAPTCHA, usada só no `siteverify` |
 
 ## Testes
 

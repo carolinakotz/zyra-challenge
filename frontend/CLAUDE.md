@@ -45,6 +45,7 @@ com F5 ou link direto.
 |----------------|---------------------------------------------------------|------------------------|
 | `VITE_API_URL` | `.env` local; painel da Vercel em produção (URL do Render) | Endereço base da API. |
 | `VITE_GOOGLE_CLIENT_ID` | `.env` local; painel da Vercel | Client id do "Entrar com Google" (o mesmo `GOOGLE_CLIENT_ID` do backend). Opcional: vazia, os botões do Google não aparecem. |
+| `VITE_RECAPTCHA_SITE_KEY` | `.env` local; painel da Vercel | Chave do site do reCAPTCHA v2 (pública). Sem ela, o contato e o cadastro com senha não conseguem enviar. A chave **secreta** fica só no backend. |
 
 - **Não guarda segredo, e nunca deve guardar**: o Vite grava o valor no JavaScript do build, então
   qualquer pessoa consegue lê-lo no navegador. Mudar o valor exige um novo deploy.
@@ -180,6 +181,11 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   `entrarComGoogle` (`POST /autenticacao/google`, que devolve o mesmo `LoginSaidaDTO`). Fica no `/entrar` e no
   `/criar-conta`; no cadastro, o botão só funciona com o aceite dos termos marcado (`inert` até lá). Tipos da
   biblioteca do Google em `types/googleIdentity.ts`; client id em `utils/configGoogle.ts`.
+- CAPTCHA: `CampoCaptcha` desenha a caixa "Não sou um robô" do Google reCAPTCHA v2 (script
+  `www.google.com/recaptcha/api.js?render=explicit&hl=pt-BR`, uma vez só; versão compacta em tela estreita).
+  Fica no `FormularioContato` e no `FormularioCriarConta`, ligado ao `react-hook-form` por um `Controller`
+  (`tokenCaptcha` obrigatório). O código só vale uma vez: depois de cada envio, o formulário muda a prop `reinicio`
+  e a caixa recomeça. Tipos da biblioteca em `types/recaptcha.ts`; chave do site em `utils/configGoogle.ts`.
 - Conta criada pelo Google (`possuiSenha: false` no `GET /conta`): o perfil troca o formulário de senha por um aviso,
   e "Excluir minha conta" confirma pelo botão do Google (`{ credencialGoogle }`) no lugar da senha.
 - Depois de excluir a conta: navegar para `/` com um `AvisoNavegacao` e só então limpar a sessão

@@ -5,6 +5,7 @@ import br.com.zyra.dto.ContatoEntradaDTO;
 import br.com.zyra.dto.ContatoSaidaDTO;
 import br.com.zyra.exception.RecursoNaoEncontradoException;
 import br.com.zyra.exception.RegraNegocioException;
+import br.com.zyra.integracao.RecaptchaCliente;
 import br.com.zyra.model.Contato;
 import org.springframework.stereotype.Service;
 
@@ -36,9 +37,11 @@ public class ContatoBO {
     private static final int SEM_MINIMO = 0;
 
     private final ContatoDAO contatoDAO;
+    private final RecaptchaCliente recaptchaCliente;
 
-    public ContatoBO(ContatoDAO contatoDAO) {
+    public ContatoBO(ContatoDAO contatoDAO, RecaptchaCliente recaptchaCliente) {
         this.contatoDAO = contatoDAO;
+        this.recaptchaCliente = recaptchaCliente;
     }
 
     // mesma mensagem do erro genérico do formulário: quem fez o robô não descobre
@@ -47,10 +50,12 @@ public class ContatoBO {
 
     private static final String MENSAGEM_NAO_ENCONTRADO = "Contato não encontrado.";
 
-    // confere o campo isca, valida, tira os espaços das pontas e grava a mensagem
+    // confere o campo isca, valida, confirma o CAPTCHA com o Google, tira os espaços das pontas e grava
+    // o CAPTCHA vem depois da validação: dados inválidos são recusados sem gastar uma consulta ao Google
     public ContatoSaidaDTO cadastrar(ContatoEntradaDTO dto) {
         recusarSeForRobo(dto);
         validar(dto);
+        recaptchaCliente.confirmar(dto.tokenCaptcha());
 
         Contato contato = converterParaModel(dto);
         contato.setIdContato(contatoDAO.proximoId());
