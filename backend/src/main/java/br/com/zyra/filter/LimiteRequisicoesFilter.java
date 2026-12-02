@@ -65,6 +65,11 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private static final int LOGIN_MAXIMO = 5;
     private static final Duration LOGIN_JANELA = Duration.ofMinutes(15);
 
+    // login com Google: não dá para adivinhar senha por aqui (o token é assinado pelo Google),
+    // por isso o limite é maior; ele protege o servidor e as buscas de chaves no Google contra robôs
+    private static final int LOGIN_GOOGLE_MAXIMO = 10;
+    private static final Duration LOGIN_GOOGLE_JANELA = Duration.ofMinutes(15);
+
     private static final int ESCRITA_MAXIMO = 60;
     private static final Duration ESCRITA_JANELA = Duration.ofMinutes(1);
 
@@ -93,6 +98,7 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
         REALIZACAO(REALIZACAO_MAXIMO, REALIZACAO_JANELA),
         RESGATE(RESGATE_MAXIMO, RESGATE_JANELA),
         LOGIN(LOGIN_MAXIMO, LOGIN_JANELA),
+        LOGIN_GOOGLE(LOGIN_GOOGLE_MAXIMO, LOGIN_GOOGLE_JANELA),
         ESCRITA(ESCRITA_MAXIMO, ESCRITA_JANELA),
         LEITURA(LEITURA_MAXIMO, LEITURA_JANELA);
 
@@ -181,6 +187,9 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
                 }
                 if (caminho.equals("/autenticacao/login")) {
                     return Regra.LOGIN;
+                }
+                if (caminho.equals("/autenticacao/google")) {
+                    return Regra.LOGIN_GOOGLE;
                 }
                 if (caminho.equals("/missoes")) {
                     return Regra.ESCRITA;

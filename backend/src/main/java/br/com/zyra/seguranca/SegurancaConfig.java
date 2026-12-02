@@ -90,6 +90,8 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.GET, "/missoes", "/missoes/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/contatos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/autenticacao/login").permitAll()
+                        // entrar (ou criar conta) com o Google; quem protege é a conferência do token do Google
+                        .requestMatchers(HttpMethod.POST, "/autenticacao/google").permitAll()
                         // criar conta; o perfil é sempre USUARIO (definido no UsuarioBO)
                         .requestMatchers(HttpMethod.POST, "/usuarios").permitAll()
 

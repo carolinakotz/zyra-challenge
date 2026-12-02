@@ -4,12 +4,15 @@ import java.time.LocalDateTime;
 
 // representa uma linha da tabela ZYRA2_USUARIO
 // senhaHash guarda o hash BCrypt, nunca a senha; este model nunca vai para a resposta da API
+// senhaHash é nulo nas contas criadas pelo Google; googleSub é nulo em quem nunca entrou pelo Google
 public class Usuario {
 
     private Long idUsuario;
     private String nome;
     private String email;
     private String senhaHash;
+    // id da conta Google ligada a esta conta ("sub" do token do Google)
+    private String googleSub;
     private Perfil perfil;
     private StatusConta status;
     private LocalDateTime dataCriacao;
@@ -50,6 +53,14 @@ public class Usuario {
 
     public void setSenhaHash(String senhaHash) {
         this.senhaHash = senhaHash;
+    }
+
+    public String getGoogleSub() {
+        return googleSub;
+    }
+
+    public void setGoogleSub(String googleSub) {
+        this.googleSub = googleSub;
     }
 
     public Perfil getPerfil() {

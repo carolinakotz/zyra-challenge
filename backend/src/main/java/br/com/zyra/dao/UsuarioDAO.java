@@ -30,10 +30,16 @@ public class UsuarioDAO {
     // mensagem do 409 de e-mail repetido; o UsuarioBO usa a mesma
     public static final String MENSAGEM_EMAIL_CADASTRADO = "Este e-mail já está cadastrado.";
 
+    // mensagem do 409 de conta Google já ligada a outra conta do Zyra; o AutenticacaoBO usa a mesma
+    public static final String MENSAGEM_GOOGLE_VINCULADO = "Esta conta Google já está vinculada a outra conta do Zyra.";
+
+    // nome da restrição única do GOOGLE_SUB (script 09-login-social.sql); aparece na mensagem do ORA-00001
+    private static final String RESTRICAO_GOOGLE_SUB = "ZYRA2_UK_USUARIO_GOOGLE_SUB";
+
     private static final int ORA_VALOR_DUPLICADO = 1;
 
     // colunas lidas para montar o model Usuario
-    private static final String COLUNAS = "ID_USUARIO, NOME, EMAIL, SENHA_HASH, PERFIL, STATUS, "
+    private static final String COLUNAS = "ID_USUARIO, NOME, EMAIL, SENHA_HASH, GOOGLE_SUB, PERFIL, STATUS, "
             + "DATA_CRIACAO, DATA_ACEITE_TERMOS, DATA_ATUALIZACAO";
 
     private final DataSource dataSource;
@@ -59,36 +65,81 @@ public class UsuarioDAO {
     }
 
     // grava o usuário; o id já deve vir preenchido e a senha já deve vir como hash BCrypt
+    // (senha nula = conta criada pelo Google, que vem com o googleSub preenchido)
     // DATA_CRIACAO fica com o padrão do banco (SYSTIMESTAMP)
     // e-mail repetido: o UNIQUE do banco recusa e vira ConflitoException (409). Isso cobre também
     // dois cadastros com o mesmo e-mail chegando ao mesmo tempo, que passariam pela conferência do BO
     public Usuario inserir(Usuario usuario) {
         String sql = "INSERT INTO ZYRA2_USUARIO "
-                + "(ID_USUARIO, NOME, EMAIL, SENHA_HASH, PERFIL, STATUS, DATA_ACEITE_TERMOS) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + "(ID_USUARIO, NOME, EMAIL, SENHA_HASH, GOOGLE_SUB, PERFIL, STATUS, DATA_ACEITE_TERMOS) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, usuario.getIdUsuario());
             comando.setString(2, usuario.getNome());
             comando.setString(3, usuario.getEmail());
+            // setString com null grava NULL no Oracle
             comando.setString(4, usuario.getSenhaHash());
-            comando.setString(5, usuario.getPerfil().name());
-            comando.setString(6, usuario.getStatus().name());
+            comando.setString(5, usuario.getGoogleSub());
+            comando.setString(6, usuario.getPerfil().name());
+            comando.setString(7, usuario.getStatus().name());
             if (usuario.getDataAceiteTermos() == null) {
-                comando.setNull(7, Types.TIMESTAMP);
+                comando.setNull(8, Types.TIMESTAMP);
             } else {
-                comando.setTimestamp(7, Timestamp.valueOf(usuario.getDataAceiteTermos()));
+                comando.setTimestamp(8, Timestamp.valueOf(usuario.getDataAceiteTermos()));
             }
             comando.executeUpdate();
             return usuario;
         } catch (SQLException e) {
             // ORA-00001 = valor repetido numa restrição única. Além da PK (que vem da sequence),
-            // a única restrição única da tabela é a do e-mail
+            // as restrições únicas da tabela são a do e-mail e a do GOOGLE_SUB
             if (e.getErrorCode() == ORA_VALOR_DUPLICADO) {
-                throw new ConflitoException(MENSAGEM_EMAIL_CADASTRADO);
+                throw new ConflitoException(ehGoogleSubRepetido(e) ? MENSAGEM_GOOGLE_VINCULADO : MENSAGEM_EMAIL_CADASTRADO);
             }
             throw new AcessoDadosException("Erro ao cadastrar o usuário.", e);
         }
+    }
+
+    // liga a conta Google a uma conta que ainda não tem nenhuma (login com Google de quem já tinha senha)
+    // o "GOOGLE_SUB IS NULL" no WHERE impede trocar uma conta Google por outra.
+    // false indica que nada mudou (id inexistente ou conta já ligada a uma conta Google)
+    public boolean vincularGoogle(Long idUsuario, String googleSub) {
+        String sql = "UPDATE ZYRA2_USUARIO SET GOOGLE_SUB = ?, DATA_ATUALIZACAO = SYSTIMESTAMP "
+                + "WHERE ID_USUARIO = ? AND GOOGLE_SUB IS NULL";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, googleSub);
+            comando.setLong(2, idUsuario);
+            return comando.executeUpdate() > 0;
+        } catch (SQLException e) {
+            // a mesma conta Google ligada a outra conta do Zyra ao mesmo tempo: o UNIQUE recusa
+            if (e.getErrorCode() == ORA_VALOR_DUPLICADO) {
+                throw new ConflitoException(MENSAGEM_GOOGLE_VINCULADO);
+            }
+            throw new AcessoDadosException("Erro ao vincular a conta Google.", e);
+        }
+    }
+
+    // Optional vazio quando nenhuma conta está ligada a esta conta Google
+    public Optional<Usuario> buscarPorGoogleSub(String googleSub) {
+        String sql = "SELECT " + COLUNAS + " FROM ZYRA2_USUARIO WHERE GOOGLE_SUB = ?";
+        try (Connection conexao = dataSource.getConnection();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+            comando.setString(1, googleSub);
+            try (ResultSet resultado = comando.executeQuery()) {
+                if (resultado.next()) {
+                    return Optional.of(converter(resultado));
+                }
+                return Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new AcessoDadosException("Erro ao buscar o usuário.", e);
+        }
+    }
+
+    // o ORA-00001 traz o nome da restrição que recusou o valor (ex.: "...(RM123.ZYRA2_UK_USUARIO_GOOGLE_SUB)...")
+    private boolean ehGoogleSubRepetido(SQLException e) {
+        return e.getMessage() != null && e.getMessage().contains(RESTRICAO_GOOGLE_SUB);
     }
 
     // Optional vazio quando o e-mail não está cadastrado
@@ -154,8 +205,9 @@ public class UsuarioDAO {
     // exclusão da conta pela própria pessoa: troca os dados pessoais pelos valores anônimos
     // que o BO informa e marca a conta como EXCLUIDO. A linha continua existindo (sem identificar
     // ninguém) para manter o histórico do programa. false indica que o id não existe
+    // o GOOGLE_SUB é apagado: a conta Google fica livre, e entrar com ela de novo cria uma conta nova
     public boolean anonimizar(Long idUsuario, String nome, String email, String senhaHash) {
-        String sql = "UPDATE ZYRA2_USUARIO SET NOME = ?, EMAIL = ?, SENHA_HASH = ?, STATUS = ?, "
+        String sql = "UPDATE ZYRA2_USUARIO SET NOME = ?, EMAIL = ?, SENHA_HASH = ?, GOOGLE_SUB = NULL, STATUS = ?, "
                 + "DATA_ATUALIZACAO = SYSTIMESTAMP WHERE ID_USUARIO = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
@@ -336,6 +388,7 @@ public class UsuarioDAO {
         usuario.setNome(resultado.getString("NOME"));
         usuario.setEmail(resultado.getString("EMAIL"));
         usuario.setSenhaHash(resultado.getString("SENHA_HASH"));
+        usuario.setGoogleSub(resultado.getString("GOOGLE_SUB"));
         usuario.setPerfil(Perfil.valueOf(resultado.getString("PERFIL")));
         usuario.setStatus(StatusConta.valueOf(resultado.getString("STATUS")));
         usuario.setDataCriacao(paraData(resultado.getTimestamp("DATA_CRIACAO")));

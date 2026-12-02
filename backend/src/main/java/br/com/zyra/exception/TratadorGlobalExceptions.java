@@ -57,6 +57,20 @@ public class TratadorGlobalExceptions {
         return responder(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
+    // token do Google falso, vencido ou de outro site: 401, sempre com a mesma mensagem
+    @ExceptionHandler(TokenGoogleInvalidoException.class)
+    public ResponseEntity<ErroSaidaDTO> tratarTokenGoogleInvalido(TokenGoogleInvalidoException e) {
+        return responder(HttpStatus.UNAUTHORIZED, e.getMessage());
+    }
+
+    // serviço externo (Google) fora do ar ou com erro: 503 com a mensagem da exceção
+    // o detalhe técnico vai só para o log do servidor
+    @ExceptionHandler(ServicoIndisponivelException.class)
+    public ResponseEntity<ErroSaidaDTO> tratarServicoIndisponivel(ServicoIndisponivelException e) {
+        log.error(e.getMessage(), e);
+        return responder(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
     // login de conta bloqueada pelo admin: 403
     @ExceptionHandler(ContaBloqueadaException.class)
     public ResponseEntity<ErroSaidaDTO> tratarContaBloqueada(ContaBloqueadaException e) {

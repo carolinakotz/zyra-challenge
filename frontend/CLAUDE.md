@@ -44,6 +44,7 @@ com F5 ou link direto.
 | Variável       | Onde                                                    | Uso                    |
 |----------------|---------------------------------------------------------|------------------------|
 | `VITE_API_URL` | `.env` local; painel da Vercel em produção (URL do Render) | Endereço base da API. |
+| `VITE_GOOGLE_CLIENT_ID` | `.env` local; painel da Vercel | Client id do "Entrar com Google" (o mesmo `GOOGLE_CLIENT_ID` do backend). Opcional: vazia, os botões do Google não aparecem. |
 
 - **Não guarda segredo, e nunca deve guardar**: o Vite grava o valor no JavaScript do build, então
   qualquer pessoa consegue lê-lo no navegador. Mudar o valor exige um novo deploy.
@@ -174,6 +175,13 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   puder abri-la; senão, usuário vai para `/conta` e admin para `/admin`.
 - Área do usuário: `/conta` (boas-vindas com o nome e atalhos) e `/conta/perfil` (dados, troca de senha e
   "Excluir minha conta" com confirmação por senha). Nenhuma chamada de `contaService` envia id.
+- Login com Google: `BotaoGoogle` carrega o script oficial (`accounts.google.com/gsi/client?hl=pt-BR`, uma vez só) e
+  desenha o botão oficial do Google; `EntrarComGoogle` junta o separador "ou", o botão e a chamada
+  `entrarComGoogle` (`POST /autenticacao/google`, que devolve o mesmo `LoginSaidaDTO`). Fica no `/entrar` e no
+  `/criar-conta`; no cadastro, o botão só funciona com o aceite dos termos marcado (`inert` até lá). Tipos da
+  biblioteca do Google em `types/googleIdentity.ts`; client id em `utils/configGoogle.ts`.
+- Conta criada pelo Google (`possuiSenha: false` no `GET /conta`): o perfil troca o formulário de senha por um aviso,
+  e "Excluir minha conta" confirma pelo botão do Google (`{ credencialGoogle }`) no lugar da senha.
 - Depois de excluir a conta: navegar para `/` com um `AvisoNavegacao` e só então limpar a sessão
   (`sair()`), para o `RotaUsuario` não mandar para o `/entrar`. A `PaginaInicio` mostra o aviso.
 - Datas só com dia (`"2026-11-30"`) são formatadas com `formatarData` (`utils/`), sem `new Date()`,

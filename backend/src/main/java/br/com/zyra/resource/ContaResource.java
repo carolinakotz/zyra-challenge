@@ -64,7 +64,7 @@ public class ContaResource {
         return ResponseEntity.ok(realizacaoBO.buscarExtrato(pagina, tamanho));
     }
 
-    // PUT /conta/senha -> 204; senha atual errada -> 400
+    // PUT /conta/senha -> 204; senha atual errada ou conta sem senha (criada pelo Google) -> 400
     // limitado a 5 tentativas a cada 15 minutos por IP (LimiteRequisicoesFilter)
     @PutMapping("/senha")
     public ResponseEntity<Void> alterarSenha(@RequestBody @Valid SenhaEntradaDTO dto) {
@@ -72,8 +72,8 @@ public class ContaResource {
         return ResponseEntity.noContent().build();
     }
 
-    // POST /conta/exclusao -> 204; senha errada -> 400
-    // POST (e não DELETE) porque precisa de corpo com a senha
+    // POST /conta/exclusao -> 204; senha errada (ou, em conta sem senha, confirmação do Google inválida) -> 400
+    // POST (e não DELETE) porque precisa de corpo com a senha ou com o token do Google
     // limitado a 5 tentativas a cada 15 minutos por IP (LimiteRequisicoesFilter)
     @PostMapping("/exclusao")
     public ResponseEntity<Void> excluir(@RequestBody @Valid ExclusaoContaEntradaDTO dto) {

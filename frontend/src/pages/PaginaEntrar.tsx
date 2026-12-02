@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation } from 'react-router'
 import CabecalhoPagina from '../components/CabecalhoPagina'
+import EntrarComGoogle from '../components/EntrarComGoogle'
 import FormularioLogin from '../components/FormularioLogin'
 import { useSessao } from '../hooks/useSessao'
 import { destinoAposLogin } from '../utils/destinoAposLogin'
@@ -24,6 +25,8 @@ function PaginaEntrar() {
     >
       <CabecalhoPagina titulo="Entrar:" descricao="Acesse sua conta para realizar missões e acompanhar seus pontos." />
       <FormularioLogin />
+      {/* "Entrar com Google": só aparece com VITE_GOOGLE_CLIENT_ID */}
+      <EntrarComGoogle modo="entrar" />
 
       {/* o state segue junto: depois de criar a conta, a pessoa volta para a página que queria */}
       <p className="mt-[2.4rem] text-center font-texto text-[1.5rem] text-text-dark">

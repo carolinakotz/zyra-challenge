@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { useSessao } from '../../hooks/useSessao'
 import { ErroApi } from '../../services/api'
 import { cadastrarUsuario } from '../../services/usuarioService'
 import CampoTexto from '../CampoTexto'
+import EntrarComGoogle from '../EntrarComGoogle'
 import MensagemRetorno from '../MensagemRetorno'
 
 // mesmo padrão de e-mail do FormularioLogin e do FormularioContato
@@ -33,10 +34,14 @@ function FormularioCriarConta() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<ValoresCriarConta>({
     defaultValues: { nome: '', email: '', senha: '', confirmacaoSenha: '', aceiteTermos: false },
   })
+
+  // o mesmo aceite vale para o cadastro com o Google (o botão só funciona com ele marcado)
+  const aceiteTermosMarcado = useWatch({ control, name: 'aceiteTermos' })
 
   async function enviar({ nome, email, senha, aceiteTermos }: ValoresCriarConta) {
     setErroApi(null)
@@ -155,6 +160,9 @@ function FormularioCriarConta() {
           {isSubmitting ? 'Criando conta...' : 'Criar conta'}
         </button>
       </form>
+
+      {/* "Cadastrar com Google": só aparece com VITE_GOOGLE_CLIENT_ID */}
+      <EntrarComGoogle modo="cadastrar" aceiteTermos={aceiteTermosMarcado} />
     </>
   )
 }
