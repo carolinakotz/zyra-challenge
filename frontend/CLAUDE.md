@@ -142,7 +142,9 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Card da calculadora: `card-shape-alt` + `bg-card-dark-green`; texto `text-text-light-yellow` e `text-card-green`.
 - Botão primário (`BotaoPrimario`): `rounded-lg bg-button-pink text-white shadow-botao`, `hover:scale-[1.06]`.
   Botões menores (calcular, tentar novamente): `rounded-controle`, `shadow-botao-forte`, `hover:scale-105`.
-- Avisos depois de uma ação: `MensagemRetorno` (centralizado, cores `sucesso-*` / `erro-*`).
+- Avisos depois de uma ação: `MensagemRetorno` (centralizado, cores `sucesso-*` / `erro-*`). Quando aparece ou muda
+  de texto, rola a página: aviso no começo da página → volta ao topo; aviso mais abaixo → rola até ele
+  (`scroll-mt` para não ficar sob o cabeçalho fixo). Sem animação com `prefers-reduced-motion`.
   Para mostrar um aviso na lista de missões depois de navegar, mandar um `AvisoNavegacao`
   (`{ mensagem, tipo }`, em `types/navegacao.ts`) no `state` do `navigate`/`<Navigate>`.
 - Missão não encontrada (404) ou id inválido no endereço: voltar para `/missoes` com
