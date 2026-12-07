@@ -31,7 +31,7 @@ public class MovimentoPontosDAO {
 
     // pega o próximo id da sequence; o BO chama antes de inserir
     public Long proximoId() {
-        String sql = "SELECT ZYRA2_SEQ_MOVIMENTO.NEXTVAL FROM DUAL";
+        String sql = "SELECT nextval('ZYRA2_SEQ_MOVIMENTO')";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql);
              ResultSet resultado = comando.executeQuery()) {
@@ -75,7 +75,7 @@ public class MovimentoPontosDAO {
 
     // saldo = soma dos CREDITO e ESTORNO menos a soma dos DEBITO (não existe coluna de saldo)
     public int calcularSaldo(Long idUsuario) {
-        String sql = "SELECT NVL(SUM(CASE WHEN TIPO = ? THEN -PONTOS ELSE PONTOS END), 0) "
+        String sql = "SELECT COALESCE(SUM(CASE WHEN TIPO = ? THEN -PONTOS ELSE PONTOS END), 0) "
                 + "FROM ZYRA2_MOVIMENTO_PONTOS WHERE ID_USUARIO = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {

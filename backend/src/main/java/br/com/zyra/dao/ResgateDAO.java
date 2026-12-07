@@ -35,7 +35,7 @@ public class ResgateDAO {
 
     // pega o próximo id da sequence; o BO chama antes de inserir
     public Long proximoId() {
-        String sql = "SELECT ZYRA2_SEQ_RESGATE.NEXTVAL FROM DUAL";
+        String sql = "SELECT nextval('ZYRA2_SEQ_RESGATE')";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql);
              ResultSet resultado = comando.executeQuery()) {

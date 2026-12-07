@@ -52,8 +52,8 @@
 
 		<!-- driver JDBC do Oracle para Java 17+; a versão vem do Spring Boot -->
 		<dependency>
-			<groupId>com.oracle.database.jdbc</groupId>
-			<artifactId>ojdbc17</artifactId>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
 
