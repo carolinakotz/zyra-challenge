@@ -37,7 +37,7 @@ public class RealizacaoDAO {
 
     // pega o próximo id da sequence; o BO chama antes de inserir
     public Long proximoId() {
-        String sql = "SELECT ZYRA2_SEQ_REALIZACAO.NEXTVAL FROM DUAL";
+        String sql = "SELECT nextval('ZYRA2_SEQ_REALIZACAO')";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql);
              ResultSet resultado = comando.executeQuery()) {
@@ -105,7 +105,7 @@ public class RealizacaoDAO {
 
     // soma dos pontos das realizações PENDENTE e APROVADA enviadas em [inicio, fim) (limite diário)
     public int somarPontosNoPeriodo(Long idUsuario, LocalDateTime inicio, LocalDateTime fim) {
-        String sql = "SELECT NVL(SUM(PONTOS), 0) FROM ZYRA2_REALIZACAO "
+        String sql = "SELECT COALESCE(SUM(PONTOS), 0) FROM ZYRA2_REALIZACAO "
                 + "WHERE ID_USUARIO = ? AND STATUS IN (?, ?) AND DATA_ENVIO >= ? AND DATA_ENVIO < ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
@@ -125,7 +125,7 @@ public class RealizacaoDAO {
 
     // pontos "em análise": soma das realizações PENDENTE do usuário (não contam no saldo)
     public int somarPontosPendentes(Long idUsuario) {
-        String sql = "SELECT NVL(SUM(PONTOS), 0) FROM ZYRA2_REALIZACAO WHERE ID_USUARIO = ? AND STATUS = ?";
+        String sql = "SELECT COALESCE(SUM(PONTOS), 0) FROM ZYRA2_REALIZACAO WHERE ID_USUARIO = ? AND STATUS = ?";
         try (Connection conexao = dataSource.getConnection();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, idUsuario);
