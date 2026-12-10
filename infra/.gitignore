@@ -1,0 +1,10 @@
+# pasta de providers baixados (como node_modules)
+.terraform/
+# o state guarda os segredos em texto puro
+*.tfstate
+*.tfstate.*
+# valores dos segredos
+*.tfvars
+# código gerado no Passo 6 (pode conter segredos)
+generated.tf
+crash.log
