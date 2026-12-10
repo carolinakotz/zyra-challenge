@@ -84,11 +84,6 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     // mesmo formato do ErroSaidaDTO: {"message": "..."}
     private static final String CORPO_LIMITE = "{\"message\":\"" + MENSAGEM_LIMITE + "\"}";
 
-    // no Render, a Cloudflare fica na frente e informa neste header o IP de quem se conectou.
-    // Não usamos o X-Forwarded-For: o Render não limpa o valor que o cliente manda,
-    // então o primeiro IP da lista pode ser inventado.
-    private static final String HEADER_IP_CLIENTE = "CF-Connecting-IP";
-
     // regras da matriz de acesso; cada uma tem o seu contador por IP
     private enum Regra {
         CONTATO_ENVIO(CONTATO_ENVIO_MAXIMO, CONTATO_ENVIO_JANELA),
@@ -119,8 +114,6 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
     private final Map<String, Janela> janelas = new ConcurrentHashMap<>();
     private final AtomicLong proximaLimpezaMs = new AtomicLong(0);
 
-    // true quando o app roda no Render (variável definida pelo próprio Render em todo serviço)
-    private final boolean rodandoNoRender = "true".equalsIgnoreCase(System.getenv("RENDER"));
     // true quando o app roda no Heroku (o Heroku define DYNO em todo dyno, ex.: "web.1")
     private final boolean rodandoNoHeroku = System.getenv("DYNO") != null;
     // garante que o aviso de header ausente apareça uma vez só no log
@@ -228,11 +221,13 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
         return semBarra.isEmpty() ? "/" : semBarra;
     }
 
-    // no Render: IP que a Cloudflare informa; na máquina local: IP da conexão
+    // no Heroku: último IP do X-Forwarded-For; na máquina local: IP da conexão
     // (localmente nenhum header é aceito, porque qualquer um poderia inventá-lo)
     private String descobrirIpCliente(HttpServletRequest request) {
         // no Heroku: o roteador ACRESCENTA ao fim do X-Forwarded-For o IP de quem se conectou a ele.
         // Os itens anteriores podem ter sido inventados pelo cliente; o último, não.
+        // sem o header, todo mundo apareceria com o IP do roteador e dividiria o mesmo limite;
+        // o aviso não mostra nenhum IP (é dado pessoal)
         if (rodandoNoHeroku) {
             String lista = request.getHeader("X-Forwarded-For");
             if (lista != null && !lista.isBlank()) {
@@ -244,19 +239,6 @@ public class LimiteRequisicoesFilter extends OncePerRequestFilter {
             }
             if (avisoHeaderAusenteDado.compareAndSet(false, true)) {
                 log.warn("Header X-Forwarded-For ausente no Heroku: o limite de requisições está usando o IP da conexão.");
-            }
-            return request.getRemoteAddr();
-        }
-        if (rodandoNoRender) {
-            String ip = request.getHeader(HEADER_IP_CLIENTE);
-            if (ip != null && !ip.isBlank()) {
-                return ip.trim();
-            }
-            // sem o header, todo mundo apareceria com o IP do proxy e dividiria o mesmo limite;
-            // o aviso não mostra nenhum IP (é dado pessoal)
-            if (avisoHeaderAusenteDado.compareAndSet(false, true)) {
-                log.warn("Header {} ausente no Render: o limite de requisições está usando o IP da conexão.",
-                        HEADER_IP_CLIENTE);
             }
         }
         return request.getRemoteAddr();

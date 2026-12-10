@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 // libera os frontends listados na variável de ambiente CORS_ORIGENS para chamar esta API pelo navegador
-// (ex.: CORS_ORIGENS=https://zyra.vercel.app,http://localhost:5173); sem a variável, libera só o
+// (ex.: CORS_ORIGENS=https://zyra-web-3d46d17d68ce.herokuapp.com,http://localhost:5173); sem a variável, libera só o
 // Vite local em http://localhost:5173. Essa lista não é segredo, por isso pode ter valor padrão.
 // roda antes de tudo (HIGHEST_PRECEDENCE) para que até as respostas de erro levem os headers de CORS;
 // sem eles o navegador esconderia do frontend o {"message": "..."} do erro
@@ -36,7 +36,7 @@ public class CorsFilter extends OncePerRequestFilter {
 
     public CorsFilter(@Value("${CORS_ORIGENS:http://localhost:5173}") String corsOrigens) {
         // separa por vírgula, tira espaços e a barra final de cada item
-        // (o navegador manda o Origin sem barra: https://app.vercel.app) e descarta itens vazios
+        // (o navegador manda o Origin sem barra: https://app.herokuapp.com) e descarta itens vazios
         this.origensPermitidas = Arrays.stream(corsOrigens.split(","))
                 .map(String::trim)
                 .map(origem -> origem.replaceAll("/+$", ""))

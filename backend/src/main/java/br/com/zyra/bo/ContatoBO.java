@@ -59,7 +59,7 @@ public class ContatoBO {
 
         Contato contato = converterParaModel(dto);
         contato.setIdContato(contatoDAO.proximoId());
-        // grava sempre em UTC, independente do fuso do servidor (o Render roda em UTC)
+        // grava sempre em UTC, independente do fuso do servidor (o Heroku roda em UTC)
         contato.setDataEnvio(LocalDateTime.now(ZoneOffset.UTC));
         contatoDAO.inserir(contato);
 
