@@ -21,7 +21,7 @@ src/
 │   └── usuarioService.ts
 ├── data/                  # dados fixos de exibição, que não vêm da API (ex.: conquistas.ts)
 ├── types/                 # tipos TS que espelham os DTOs do backend
-├── hooks/                 # hooks customizados (useMissoes, useUsuario...)
+├── hooks/                 # hooks customizados (useFetch, useSaldo, useSessao)
 └── utils/                 # funções puras, sem React e sem chamar a API (ex.: converterId)
 ```
 
@@ -37,21 +37,27 @@ src/
 
 ## Deploy e variáveis de ambiente
 
-O frontend é publicado na **Vercel** (raiz em `frontend/`). O `vercel.json` reescreve todas as rotas
-para `/index.html`, para o React Router (`createBrowserRouter`) abrir rotas como `/missoes/3` mesmo
-com F5 ou link direto.
+O frontend roda no **Heroku**, no app `zyra-web` (buildpack `heroku/nodejs`, Node `22.x` fixado em `engines`,
+1 dyno `web` Eco):
+
+- O Heroku roda `npm run build` e depois `npm start` (`serve -s dist -l $PORT`). O `-s` devolve o `index.html` para
+  qualquer rota, para o React Router (`createBrowserRouter`) abrir rotas como `/missoes/3` mesmo com F5 ou link direto.
+- Deploy do código, config vars pelo Terraform e histórico: ver "Infra e deploy" no `CLAUDE.md` da raiz.
+  O `VITE_API_URL` de produção vem da própria URL do app `zyra-api` (`infra/main.tf`).
+- **Antes:** rodava na Vercel, com um `vercel.json` que reescrevia as rotas. O `serve -s` faz esse papel agora.
 
 | Variável       | Onde                                                    | Uso                    |
 |----------------|---------------------------------------------------------|------------------------|
-| `VITE_API_URL` | `.env` local; painel da Vercel em produção (URL do Render) | Endereço base da API. |
-| `VITE_GOOGLE_CLIENT_ID` | `.env` local; painel da Vercel | Client id do "Entrar com Google" (o mesmo `GOOGLE_CLIENT_ID` do backend). Opcional: vazia, os botões do Google não aparecem. |
-| `VITE_RECAPTCHA_SITE_KEY` | `.env` local; painel da Vercel | Chave do site do reCAPTCHA v2 (pública). Sem ela, o contato e o cadastro com senha não conseguem enviar. A chave **secreta** fica só no backend. |
+| `VITE_API_URL` | `.env` local; Terraform em produção (URL do `zyra-api`) | Endereço base da API. |
+| `VITE_GOOGLE_CLIENT_ID` | `.env` local; Terraform em produção | Client id do "Entrar com Google" (o mesmo `GOOGLE_CLIENT_ID` do backend). Opcional: vazia, os botões do Google não aparecem. |
+| `VITE_RECAPTCHA_SITE_KEY` | `.env` local; Terraform em produção | Chave do site do reCAPTCHA v2 (pública). Sem ela, o contato e o cadastro com senha não conseguem enviar. A chave **secreta** fica só no backend. |
 
-- **Não guarda segredo, e nunca deve guardar**: o Vite grava o valor no JavaScript do build, então
-  qualquer pessoa consegue lê-lo no navegador. Mudar o valor exige um novo deploy.
-- Em produção, usar `https` e **sem barra no final**: `https://zyra-api.onrender.com`.
-- O backend libera pelo `CORS_ORIGENS` **só o domínio de produção** da Vercel. Os endereços de
-  preview mudam a cada deploy e ficam bloqueados pelo CORS (ver `backend/CLAUDE.md`).
+- **Não guarda segredo, e nunca deve guardar**: o Vite grava o valor no JavaScript **durante o build**, então
+  qualquer pessoa consegue lê-lo no navegador.
+- Mudar uma `VITE_*` no Heroku **não** muda o site sozinho: é preciso um novo deploy do front para o build rodar
+  de novo.
+- Em produção, usar `https` e **sem barra no final**: `https://zyra-api-67e594115e52.herokuapp.com`.
+- O backend libera pelo `CORS_ORIGENS` **só** o domínio do `zyra-web` (ver `backend/CLAUDE.md`).
 
 ## Idiomas e nomes
 
@@ -62,7 +68,7 @@ Ver seção "Idiomas" no `CLAUDE.md` da raiz.
 - Textos que aparecem na tela (títulos, botões, mensagens de erro e sucesso) em português **com acento**:
   `"Missão concluída!"`, `"Saldo insuficiente."`.
 - Componentes e páginas em PascalCase; services em camelCase com sufixo `Service` (`missaoService.ts`);
-  hooks com prefixo `use` (`useMissoes`).
+  hooks com prefixo `use` (`useSaldo`).
 - Tipos com os mesmos nomes dos DTOs do backend (`MissaoSaidaDTO`, `MissaoEntradaDTO`).
 - Tokens de design: os de cor herdados da identidade original ficam em inglês (`bg`, `brand`,
   `card-gray`, `text-dark`...); os de feedback e os criados no Zyra ficam em português (`erro-texto`,
@@ -81,8 +87,10 @@ preciso para uma passagem?" (`data/faq.ts`) seguem a regra real de resgate (mín
 50, taxa de 15% arredondada para cima: 690 pontos por R$ 5,52), e não o "587 pts + 15%" do original, que o sistema
 não aceita. Decisão da Carolina.
 
-Todo o frontend já está no design original: cabeçalho (com menu hambúrguer abaixo de 992px), rodapé, Início,
-Sobre, Missões (lista, cadastro, detalhe e edição), Integrantes, FAQ, Contato e a página de erro.
+Todas as telas que existem no original já estão no design dele: cabeçalho (com menu hambúrguer abaixo de 992px),
+rodapé, Início, Sobre, Missões (lista, cadastro, detalhe e edição), Integrantes, FAQ, Contato e a página de erro.
+As telas criadas só no Zyra (login, cadastro, área do usuário e painel do admin) não têm original: seguem os mesmos
+tokens, a mesma estrutura de página e os mesmos componentes descritos abaixo.
 
 ### Tokens (definidos no `@theme` de `src/index.css`)
 
@@ -164,7 +172,11 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
 - Card clicável que é um `Link` inteiro: adicionar `focus-visible:ring-3 focus-visible:ring-brand
   focus-visible:ring-offset-2 focus-visible:ring-offset-bg`.
 
-### Contas, sessão e rotas protegidas
+### Ícones
+
+- Font Awesome 6 Free, carregado por CDN no `index.html`. Cor `text-icon` em fundo claro.
+
+## Rotas, sessão e telas
 
 - `/entrar` é o login de usuários e admins (`/login` redireciona para ele). `/criar-conta` é o cadastro,
   com aceite dos termos (link para `/privacidade`). O cadastro já devolve o token: a pessoa entra logada.
@@ -229,7 +241,6 @@ propriedade no mesmo elemento (ex.: duas `shadow-*`) fazem uma delas ser ignorad
   "Desbloquear conta" com confirmação. Conta excluída não mostra botão. Rótulos do estado em `utils/rotulosConta.ts`.
 - `/admin/resgates`: filtro `?status=` (todos, concluídos, cancelados), contador e "Cancelar resgate" com confirmação
   (os pontos voltam como estorno). Mostra o nome de quem resgatou, com link para o detalhe do usuário; nunca o e-mail.
-
-### Ícones
-
-- Font Awesome 6 Free, carregado por CDN no `index.html`. Cor `text-icon` em fundo claro.
+- `/admin/contatos`: mensagens do formulário de contato, paginadas (`?pagina=`), com "Excluir" e confirmação. A API
+  não manda o total: se a página veio cheia, mostra o botão da próxima. Todo campo como texto puro: e-mail e URLs
+  escritos na mensagem **não** viram links (quem escreveu pode ser um atacante).

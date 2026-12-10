@@ -4,8 +4,10 @@
 
 - Java 21
 - Spring Boot (API REST)
-- Oracle (FIAP) acessado com **JDBC puro**: `Connection`, `PreparedStatement`, `ResultSet` (`java.sql`).
+- PostgreSQL (Heroku Postgres) acessado com **JDBC puro**: `Connection`, `PreparedStatement`, `ResultSet` (`java.sql`).
   A conexão vem do `DataSource` configurado pelo Spring (injetado no DAO).
+- Antes o banco era o Oracle da FIAP. O SQL foi migrado (`nextval(...)`, `COALESCE`, `CURRENT_TIMESTAMP`, SQLSTATE);
+  não voltar a usar sintaxe do Oracle (`DUAL`, `.NEXTVAL`, `NVL`, `SYSTIMESTAMP`, `ORA-`).
 - **Proibido**: JPA, Hibernate, Spring Data, `@Entity`, repositórios gerados.
 
 ## Pacote base
@@ -17,7 +19,7 @@
 Fluxo de uma requisição:
 
 ```
-HTTP → filter → resource → bo → dao → Oracle
+HTTP → filter → resource → bo → dao → PostgreSQL
                    ↑        ↑      ↑
                   dto     model  model
 ```
@@ -26,15 +28,15 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
 
 | Pacote      | Responsabilidade                                                                                          | Exemplo                                       |
 |-------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------|
-| `model`     | Classes de domínio que representam as tabelas. Sem lógica de negócio.                                     | `Usuario`, `Missao`, `CartaoTransporte`       |
+| `model`     | Classes de domínio que representam as tabelas. Sem lógica de negócio.                                     | `Usuario`, `Missao`, `Resgate`                |
 | `dto`       | Dados que entram e saem da API, sempre como `record`. A API nunca expõe `model` diretamente.              | `MissaoEntradaDTO`, `MissaoSaidaDTO`          |
 | `dao`       | Único lugar com SQL. Converte `ResultSet` em `model`.                                                     | `MissaoDAO`, `UsuarioDAO`                     |
-| `bo`        | Regras de negócio: validações, cálculo de pontos, conversão de pontos em saldo, recarga. Converte DTO ↔ model. | `MissaoBO`, `RecargaBO`                  |
+| `bo`        | Regras de negócio: validações, frequência e limite de pontos, resgates. Converte DTO ↔ model.            | `MissaoBO`, `ResgateBO`                       |
 | `resource`  | Controllers REST (`@RestController`). Finos: recebem DTO, chamam o BO, devolvem DTO e o status HTTP.      | `MissaoResource`, `UsuarioResource`           |
 | `exception` | Exceções próprias e o `@RestControllerAdvice` que as traduz em respostas HTTP.                            | `RegraNegocioException`, `RecursoNaoEncontradoException`, `ConflitoException` (vira HTTP 409), `ContaBloqueadaException` (vira HTTP 403), `TokenGoogleInvalidoException` (vira HTTP 401), `AcessoDadosException` (falha no banco, vira HTTP 500), `ServicoIndisponivelException` (serviço externo fora do ar, vira HTTP 503), `TratadorGlobalExceptions` |
-| `filter`    | Filtros que rodam antes dos resources em toda requisição (ex.: CORS para o frontend).                     | `CorsFilter`                                  |
+| `filter`    | Filtros que rodam antes dos resources em toda requisição: CORS e limite de requisições por IP.            | `CorsFilter`, `LimiteRequisicoesFilter`       |
 | `integracao`| Clientes de serviços externos chamados pelos BOs (tempo limite curto; falha fechada → 503).               | `RecaptchaCliente`                            |
-| `seguranca` | Regras de acesso, JWT, estado da conta, o utilitário do usuário logado e a conferência do token do Google. | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual`, `VerificadorTokenGoogle` |
+| `seguranca` | Regras de acesso, JWT, estado da conta, o utilitário do usuário logado e a conferência do token do Google. | `SegurancaConfig`, `UsuarioAtivoFilter`, `UsuarioAtual`, `VerificadorTokenGoogle`, `CriarAdminInicialRunner` |
 
 ### Regras do DAO
 
@@ -73,10 +75,15 @@ Cada camada só conversa com a camada imediatamente abaixo. O `resource` nunca c
 
 ## Contas, login e estado da conta
 
+`ZYRA2_USUARIO`: `ID_USUARIO`, `NOME` (obrigatório, sem valor padrão), `EMAIL` (`UNIQUE`, minúsculas),
+`SENHA_HASH` (nula nas contas criadas pelo Google), `GOOGLE_SUB` (`UNIQUE`, id da conta Google), `PERFIL` (`USUARIO`/`ADMIN`), `STATUS` (`ATIVO`/`BLOQUEADO`/`EXCLUIDO`, padrão `ATIVO`),
+`DATA_CRIACAO`, `DATA_ACEITE_TERMOS` (nula para o admin), `DATA_ATUALIZACAO`. A restrição
+`ZYRA2_CK_USUARIO_LOGIN` exige senha ou conta Google em toda conta que não está `EXCLUIDO`.
+
 ### Ordem dos filtros em cada requisição
 
 ```
-CorsFilter → LimiteRequisicoesFilter → Spring Security:
+CorsFilter → LimiteRequisicoesFilter (→ 429) → Spring Security:
     leitura do JWT (assinatura e validade → 401)
     → UsuarioAtivoFilter (estado da conta → 401/403)
     → regras de perfil do SegurancaConfig (→ 401/403)
@@ -99,15 +106,24 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 - No login, o estado só é conferido **depois** da senha: quem não sabe a senha não descobre que a
   conta existe nem que está bloqueada.
 
+### Login com senha (`POST /autenticacao/login`)
+
+- Público. Corpo `LoginEntradaDTO` (`email` até 100, `senha` até 72). Responde **200 com `LoginSaidaDTO`**:
+  `token` (vai em `Authorization: Bearer <token>`), `perfil` (`USUARIO`/`ADMIN`) e `expiraEm` (UTC).
+- E-mail inexistente, senha errada, conta sem senha (criada pelo Google) ou conta `EXCLUIDO` → a **mesma**
+  resposta: 401 `"E-mail ou senha inválidos."`. O BCrypt roda sempre (com um hash falso quando não há conta),
+  para o tempo de resposta não revelar se o e-mail existe.
+- Conta `BLOQUEADO` → 403, mas só **depois** de a senha conferir (ver "Estado da conta").
+
 ### Cadastro (`POST /usuarios`)
 
-- Público. Limite de **3 cadastros por hora por IP** no `LimiteRequisicoesFilter`.
+- Público.
 - `UsuarioEntradaDTO`: `nome` (2 a 80), `email` (até 100), `senha` (8 a 72), `aceiteTermos` (precisa
   ser `true`), `tokenCaptcha` (obrigatório; ver "CAPTCHA"). **Não tem campo de perfil**: se a requisição mandar `perfil`, ele é ignorado.
 - O `UsuarioBO` sempre grava perfil `USUARIO` e estado `ATIVO`, com o e-mail em minúsculas, a senha
   em BCrypt e a data do aceite dos termos.
 - E-mail já cadastrado → 409 `"Este e-mail já está cadastrado."`. Além da conferência do BO, o
-  `UsuarioDAO.inserir` traduz o ORA-00001 (`UNIQUE` do e-mail) na mesma `ConflitoException`, para o
+  `UsuarioDAO.inserir` traduz o SQLSTATE `23505` (`UNIQUE` do e-mail) na mesma `ConflitoException`, para o
   caso de dois cadastros iguais chegarem ao mesmo tempo.
 - Responde **201 com o mesmo `LoginSaidaDTO` do login**: a pessoa já entra logada. Exceção à regra do
   header `Location`: não há URL do usuário para apontar (o próprio usuário lê a conta em `/conta`).
@@ -126,7 +142,7 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
 
 ### Login com Google (`POST /autenticacao/google`)
 
-- Público. Limite de **10 a cada 15 minutos por IP** no `LimiteRequisicoesFilter`.
+- Público.
 - Corpo `LoginGoogleEntradaDTO`: `credencial` (o ID token que o botão oficial do Google entrega ao
   frontend) e `aceiteTermos` (só exigido quando a conta vai ser criada). Responde **200 com o mesmo
   `LoginSaidaDTO`** do login com senha.
@@ -144,7 +160,6 @@ CorsFilter → LimiteRequisicoesFilter → Spring Security:
   5. Senão, sem `aceiteTermos = true` → 400; com o aceite, cria conta `USUARIO`, `ATIVO`, **sem senha**.
 - Em todos os casos: conta `BLOQUEADO` → 403; conta `ADMIN` → 400 `"Contas de administrador entram com e-mail e senha."`.
 - Google fora do ar (não deu para buscar as chaves) → 503.
-- Conta sem senha (`SENHA_HASH` nulo) no login com senha responde igual a senha errada (401): o hash falso é usado.
 
 ### Área do usuário (`/conta`)
 
@@ -155,8 +170,8 @@ id**: o `ContaBO` sempre usa o id do `UsuarioAtual`.
 |------------------------|-------------------------------|----------|------------|
 | `GET /conta`           | —                             | 200 `ContaSaidaDTO` (`nome`, `email`, `dataCadastro` só com a data, `possuiSenha`) | `possuiSenha` é `false` nas contas criadas pelo Google |
 | `PUT /conta`           | `ContaEntradaDTO` (`nome`)    | 200 `ContaSaidaDTO` | Só o nome muda; o e-mail é o login |
-| `PUT /conta/senha`     | `SenhaEntradaDTO` (`senhaAtual`, `novaSenha`) | 204 | Senha atual errada → 400 `"A senha atual está incorreta."`. Conta sem senha → 400. 5 a cada 15 min por IP |
-| `POST /conta/exclusao` | `ExclusaoContaEntradaDTO` (`senha` ou `credencialGoogle`) | 204 | Conta com senha: senha errada → 400. Conta sem senha: token do Google da **mesma** conta (`sub`), gerado há no máximo 5 minutos; senão 400 (nunca 401, que encerraria a sessão no frontend). 5 a cada 15 min por IP |
+| `PUT /conta/senha`     | `SenhaEntradaDTO` (`senhaAtual`, `novaSenha`) | 204 | Senha atual errada → 400 `"A senha atual está incorreta."`. Conta sem senha → 400 |
+| `POST /conta/exclusao` | `ExclusaoContaEntradaDTO` (`senha` ou `credencialGoogle`) | 204 | Conta com senha: senha errada → 400. Conta sem senha: token do Google da **mesma** conta (`sub`), gerado há no máximo 5 minutos; senão 400 (nunca 401, que encerraria a sessão no frontend) |
 
 Exclusão da conta = **anonimização** (a linha continua existindo, sem identificar a pessoa):
 
@@ -169,6 +184,17 @@ Exclusão da conta = **anonimização** (a linha continua existindo, sem identif
 | `STATUS`     | `EXCLUIDO` (o token antigo passa a receber 401 no `UsuarioAtivoFilter`) |
 
 O domínio `@zyra.invalid` é reservado: o cadastro recusa e-mails com ele (`ContaBO.DOMINIO_RESERVADO`).
+
+## Contatos
+
+Mensagens do formulário "Fale conosco" (`ZYRA2_CONTATO`). Têm dados pessoais (nome, e-mail, telefone).
+
+| Endpoint                | Quem  | Observação |
+|-------------------------|-------|------------|
+| `POST /contatos`        | todos | Corpo `ContatoEntradaDTO` (`nome`, `sobrenome`, `email`, `telefone` opcional, `mensagem`, `site`, `tokenCaptcha`). 201 com `Location` e o `ContatoSaidaDTO`. Exige CAPTCHA. `site` é um campo isca escondido no formulário: preenchido, o `ContatoBO` recusa o envio; nunca é gravado |
+| `GET /contatos`         | admin | `?pagina=&tamanho=`; mais recentes primeiro |
+| `GET /contatos/{id}`    | admin | 404 se não existir |
+| `DELETE /contatos/{id}` | admin | 204; 404 se não existir |
 
 ## Missões
 
@@ -199,7 +225,7 @@ Datas gravadas pelo backend em **UTC** (`LocalDateTime` em UTC; sai no JSON como
 
 | Endpoint                          | Quem    | Observação |
 |-----------------------------------|---------|------------|
-| `POST /missoes/{id}/realizacoes`  | usuário | Corpo `RealizacaoEntradaDTO` (**só `comprovante`**). 201 com `RealizacaoSaidaDTO`, sem `Location`. 30 por hora por IP |
+| `POST /missoes/{id}/realizacoes`  | usuário | Corpo `RealizacaoEntradaDTO` (**só `comprovante`**). 201 com `RealizacaoSaidaDTO`, sem `Location` |
 | `GET /conta/realizacoes`          | usuário | `?status=&pagina=&tamanho=`; do usuário do token, mais recentes primeiro |
 | `GET /conta/extrato`              | usuário | `?pagina=&tamanho=`; mais recentes primeiro |
 | `GET /conta`                      | usuário | Traz também `saldo` e `pontosEmAnalise` |
@@ -212,9 +238,9 @@ Datas gravadas pelo backend em **UTC** (`LocalDateTime` em UTC; sai no JSON como
   apagados. Correções viram novos movimentos (estorno). **Saldo** = soma de `CREDITO` e `ESTORNO` menos `DEBITO`;
   não existe coluna de saldo.
 - `UNIQUE (ID_REALIZACAO)` no extrato: uma realização credita no máximo uma vez.
-- Unicidade com coluna que pode ser nula: no Oracle, `UNIQUE (A, B)` considera repetidas as linhas com `A` nulo e
-  o mesmo `B`. Para "no máximo um débito e um estorno por resgate", o extrato usa um índice único com `CASE`
-  (`ZYRA2_UX_MOVIMENTO_RESGATE_TIPO`), que ignora as linhas sem resgate.
+- "No máximo um débito e um estorno por resgate": índice único **parcial** `ZYRA2_UX_MOVIMENTO_RESGATE_TIPO`
+  em `(ID_RESGATE, TIPO) WHERE ID_RESGATE IS NOT NULL`, que ignora as linhas sem resgate. (No Oracle era um
+  índice com `CASE`.)
 - Admin não realiza missões (403).
 
 **Ordem das conferências no `RealizacaoBO.realizar`** (`@Transactional`):
@@ -251,14 +277,14 @@ pendentes viram `CANCELADA` → todos os comprovantes são apagados → anonimiz
 
 ## Resgates de pontos
 
-Tabela `ZYRA2_RESGATE` (script `08-resgates.sql`; status `CONCLUIDO`/`CANCELADO`, enum `StatusResgate`). O script
+Tabela `ZYRA2_RESGATE` (status `CONCLUIDO`/`CANCELADO`, enum `StatusResgate`). O script
 também cria a FK de `ZYRA2_MOVIMENTO_PONTOS.ID_RESGATE` para ela. A integração com a RecargaPay é **simulada**: o
 resgate é concluído na hora, com um código fictício.
 
 | Endpoint                              | Quem    | Observação |
 |---------------------------------------|---------|------------|
 | `GET /conta/resgates/simulacao?pontos=` | usuário | 200 `ResgateSimulacaoSaidaDTO` (`pontosConvertidos`, `pontosTaxa`, `pontosTotal`, `valorCentavos`, `saldo`, `saldoSuficiente`). Não grava nada |
-| `POST /conta/resgates`                | usuário | Corpo `ResgateEntradaDTO` (**só `pontosConvertidos`**). 201 com `ResgateSaidaDTO` (inclui `codigoRecarga`), sem `Location`. 5 por hora por IP |
+| `POST /conta/resgates`                | usuário | Corpo `ResgateEntradaDTO` (**só `pontosConvertidos`**). 201 com `ResgateSaidaDTO` (inclui `codigoRecarga`), sem `Location` |
 | `GET /conta/resgates`                 | usuário | `?pagina=&tamanho=`; histórico do usuário do token, mais recentes primeiro |
 
 As rotas ficam no `ResgateResource` (`/conta/resgates`), cobertas pela regra `/conta/**` do `SegurancaConfig`
@@ -293,7 +319,7 @@ A simulação repete as regras de `P` (400), mas não trava: o saldo dela é só
 ## Administração: usuários, resgates e painel
 
 Só `ADMIN` (`/usuarios/**`, `/resgates/**` e `GET /painel` no `SegurancaConfig`; o `POST /usuarios` continua
-público pela regra que vem antes). Os `PUT` entram no limite geral de escrita do admin no `LimiteRequisicoesFilter`.
+público pela regra que vem antes).
 
 | Endpoint                          | Observação |
 |-----------------------------------|------------|
@@ -327,15 +353,16 @@ Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` d
   na requisição), `MissaoSaidaDTO` (o que volta na resposta). Models sem sufixo: `Missao`.
 - **Exceções**: terminam em `Exception`: `RecursoNaoEncontradoException`.
 - **Métodos**: camelCase com verbo: `buscarPorId`, `listarTodos`, `inserir`, `atualizar`, `excluir`,
-  `converterPontosEmSaldo`.
+  `travarPorId`.
 - **Variáveis, atributos e campos JSON**: camelCase: `idUsuario`, `nomeMissao`, `saldo`.
   - **Exceção proposital:** o id da Missão no JSON é `id`, e não `idMissao`, porque o frontend usa
     `missao.id`. Não "corrigir": o Contrato JSON (seção abaixo) vale mais que esta convenção.
-- **Tabelas e colunas Oracle**: UPPER_SNAKE_CASE; tabelas com prefixo `ZYRA2_` (ver seção abaixo):
+- **Tabelas e colunas**: UPPER_SNAKE_CASE; tabelas com prefixo `ZYRA2_` (ver seção abaixo):
   `ZYRA2_MISSAO`, `ID_MISSAO`, `NOME_MISSAO`.
-- **Endpoints**: minúsculos, no plural: `/missoes`, `/usuarios/{id}/conquistas`.
+- **Endpoints**: minúsculos, no plural: `/missoes`, `/missoes/{id}/realizacoes`. Ações sobre um recurso viram
+  um substantivo: `PUT /missoes/{id}/ativacao`, `PUT /resgates/{id}/cancelamento`.
 - **Mensagens das exceções** (o usuário lê): com acento: `"Missão não encontrada."`,
-  `"Pontos insuficientes para a conversão."`.
+  `"Saldo de pontos insuficiente para este resgate."`.
 
 ## Status HTTP
 
@@ -347,10 +374,38 @@ Identificadores em português sem acento (ver seção "Idiomas" no `CLAUDE.md` d
 | Regra de negócio violada                         | 400    | `RegraNegocioException`, com mensagem em português com acento. |
 | Id inexistente                                   | 404    | `RecursoNaoEncontradoException`, com mensagem em português com acento. |
 | Requisição válida, mas em conflito com o estado atual (ex.: já realizada, saldo insuficiente) | 409 | `ConflitoException`, com mensagem em português com acento. |
+| Sem token, token inválido ou vencido             | 401    | `"Faça login para continuar."` (`SegurancaConfig`). Login errado: `"E-mail ou senha inválidos."`. |
+| Perfil sem permissão (ex.: usuário em rota de admin) | 403 | `"Você não tem permissão para realizar esta ação."` (`SegurancaConfig`). |
 | Conta bloqueada (no login ou com token)          | 403    | `ContaBloqueadaException` no login; `UsuarioAtivoFilter` com token. |
+| Passou do limite de requisições                  | 429    | `LimiteRequisicoesFilter`, com header `Retry-After` (ver "Limite de requisições"). |
+| Falha no banco                                   | 500    | `AcessoDadosException`; mensagem genérica, a causa vai só para o log. |
 | Serviço externo fora do ar (ex.: Google)         | 503    | `ServicoIndisponivelException`; a causa vai só para o log. |
 
 Quem traduz exceção em status é o `@RestControllerAdvice` do pacote `exception`, não o resource.
+
+## Limite de requisições (`LimiteRequisicoesFilter`)
+
+Contagem por IP, em memória (zera quando o dyno reinicia). Passou do limite → 429
+`"Muitas tentativas. Aguarde alguns minutos e tente novamente."`, com `Retry-After` (segundos até a janela zerar).
+
+| Regra            | Requisições                                                        | Limite por IP     |
+|------------------|--------------------------------------------------------------------|-------------------|
+| `CONTATO_ENVIO`  | `POST /contatos`                                                   | 3 a cada 10 min   |
+| `CADASTRO`       | `POST /usuarios`                                                   | 3 por hora        |
+| `LOGIN`          | `POST /autenticacao/login`                                         | 5 a cada 15 min   |
+| `LOGIN_GOOGLE`   | `POST /autenticacao/google`                                        | 10 a cada 15 min  |
+| `TROCA_SENHA`    | `PUT /conta/senha`                                                 | 5 a cada 15 min   |
+| `EXCLUSAO_CONTA` | `POST /conta/exclusao`                                             | 5 a cada 15 min   |
+| `REALIZACAO`     | `POST /missoes/{id}/realizacoes`                                   | 30 por hora       |
+| `RESGATE`        | `POST /conta/resgates`                                             | 5 por hora        |
+| `ESCRITA`        | `POST /missoes`, `PUT /conta` e todo `PUT`/`DELETE` em `/missoes/`, `/contatos/`, `/realizacoes/`, `/usuarios/`, `/resgates/` | 60 por minuto |
+| `LEITURA`        | todo `GET` e `HEAD`                                                | 120 por minuto    |
+
+- `OPTIONS` (preflight do CORS) não conta.
+- O caminho vem do `getServletPath()`, já normalizado pelo Tomcat (`/%63ontatos` conta como `/contatos`).
+- Ao criar um endpoint de escrita novo, encaixá-lo numa regra em `encontrarRegra`; senão ele fica sem limite.
+- IP do cliente: no Heroku (variável `DYNO`), o último item do `X-Forwarded-For`; fora dele, o IP da conexão.
+  Há uma correção pendente nessa parte (o Tomcat já põe o IP real em `getRemoteAddr()` no Heroku).
 
 ## Contrato JSON (idêntico ao frontend original)
 
@@ -362,64 +417,83 @@ Os nomes dos campos do JSON não podem mudar, porque o frontend depende deles.
 - Erro: **todo** erro da API (400, 404, 500...) tem o formato `{"message": "..."}` (`ErroSaidaDTO`),
   com a mensagem em português com acento. Nenhuma resposta de erro sai em outro formato.
 
-## Prefixo `ZYRA2_` no banco
+## Banco e prefixo `ZYRA2_`
 
-O schema Oracle da FIAP é compartilhado e já tem tabelas de outros projetos (`MISSAO`, `CONQUISTA` etc.).
+O prefixo nasceu no Oracle da FIAP, que era compartilhado com outros projetos. No Heroku Postgres o banco é só do
+Zyra, mas o prefixo foi mantido para não mudar o SQL.
 
 - **Todo** objeto deste projeto usa o prefixo `ZYRA2_`: tabelas (`ZYRA2_MISSAO`), sequences
   (`ZYRA2_SEQ_MISSAO`) e constraints (`ZYRA2_PK_MISSAO`, `ZYRA2_FK_CONQUISTA_MISSAO`).
-- **Nunca** rodar `DROP`, `ALTER`, `DELETE`, `UPDATE` ou `TRUNCATE` em objeto que não comece com `ZYRA2_`.
-- Ids são gerados por sequence (`ZYRA2_SEQ_<TABELA>.NEXTVAL`), nunca por `MAX(id) + 1`.
-- Scripts SQL ficam em `backend/db/`, numerados na ordem de execução (`01-schema.sql`, ...).
-
-`ZYRA2_USUARIO`: `ID_USUARIO`, `NOME` (obrigatório, sem valor padrão), `EMAIL` (`UNIQUE`, minúsculas),
-`SENHA_HASH` (nula nas contas criadas pelo Google), `GOOGLE_SUB` (`UNIQUE`, id da conta Google), `PERFIL` (`USUARIO`/`ADMIN`), `STATUS` (`ATIVO`/`BLOQUEADO`/`EXCLUIDO`, padrão `ATIVO`),
-`DATA_CRIACAO`, `DATA_ACEITE_TERMOS` (nula para o admin), `DATA_ATUALIZACAO`. A restrição
-`ZYRA2_CK_USUARIO_LOGIN` exige senha ou conta Google em toda conta que não está `EXCLUIDO`.
+- O PostgreSQL guarda nomes sem aspas em **minúsculas** no catálogo (`zyra2_uk_usuario_google_sub`). O SQL do Java
+  continua em maiúsculas; ao comparar o nome de uma constraint numa mensagem de erro, ignorar maiúsculas.
+- Ids são gerados por sequence (`SELECT nextval('ZYRA2_SEQ_<TABELA>')`), nunca por `MAX(id) + 1`.
+- Valor repetido em restrição única: conferir `SQLException.getSQLState()` igual a `"23505"`.
+- **Schema atual:** `backend/db/postgres/schema.sql` (rodar uma vez num banco vazio:
+  `heroku pg:psql -a zyra-api < db/postgres/schema.sql`). Mudança de schema: alterar esse arquivo **e** criar um
+  script de migração para o banco que já existe. Os scripts `db/01` a `09` são do Oracle e ficam só como histórico.
+- Banco de produção: nunca rodar `DROP`, `TRUNCATE`, `DELETE` ou `UPDATE` sem a desenvolvedora pedir, e só depois de
+  um backup (`heroku pg:backups:capture -a zyra-api`).
 
 ## Configuração do banco
 
-`application.properties` referencia as variáveis **só pelo nome e sem valor padrão**:
+`application.properties` referencia as variáveis **só pelo nome**. O fallback é outro nome de variável, nunca um
+valor (exceção prevista na regra de credenciais do `CLAUDE.md` da raiz):
 
 ```properties
-spring.datasource.url=${DB_URL}
-spring.datasource.username=${DB_USER}
-spring.datasource.password=${DB_PASSWORD}
+spring.datasource.url=${DB_URL:${JDBC_DATABASE_URL}}
+spring.datasource.username=${DB_USER:${JDBC_DATABASE_USERNAME}}
+spring.datasource.password=${DB_PASSWORD:${JDBC_DATABASE_PASSWORD}}
+spring.datasource.hikari.maximum-pool-size=${DB_POOL_MAX:5}
 ```
 
-Veja a regra de credenciais no `CLAUDE.md` da raiz. Nunca imprimir ou logar esses valores.
+- **Local:** `DB_URL` (ex.: `jdbc:postgresql://localhost:5432/zyra`), `DB_USER`, `DB_PASSWORD`.
+- **Heroku:** o buildpack de Java cria `JDBC_DATABASE_*` a partir do `DATABASE_URL` do add-on, já com `sslmode=require`.
+- `DB_POOL_MAX` (padrão 5): o plano `essential-0` aceita até 20 conexões; a folga fica para o `psql` e outro dyno.
+
+Nunca imprimir ou logar esses valores.
 
 ## Deploy e variáveis de ambiente
 
-O backend roda no **Render** como serviço Docker: raiz em `backend/`, imagem gerada pelo
-`backend/Dockerfile` (build com `eclipse-temurin:21-jdk`, execução com `eclipse-temurin:21-jre`,
-usuário não-root, `-XX:MaxRAMPercentage=60`). O `Dockerfile` não tem `ENV` nem `ARG` com variável do
-banco: todas são configuradas no painel do Render e lidas quando o container roda.
+O backend roda no **Heroku**, no app `zyra-api` (buildpack `heroku/java`, stack `heroku-24`, 1 dyno `web` Eco):
 
-Variáveis além das do banco. **Nenhuma delas guarda segredo**, por isso podem ter valor padrão:
+- O `system.properties` fixa o Java 21; o `Procfile` sobe o jar com `-XX:MaxRAMPercentage=60`.
+- Deploy do código, config vars pelo Terraform e histórico (Render): ver "Infra e deploy" no `CLAUDE.md` da raiz.
+- O Heroku roda em UTC e define `DYNO` em todo dyno (usado pelo `LimiteRequisicoesFilter`).
 
-| Variável       | Padrão                  | Uso                                                                                   |
-|----------------|-------------------------|---------------------------------------------------------------------------------------|
-| `PORT`         | `8080`                  | Porta do servidor (`server.port=${PORT:8080}`). O Render define sozinho.               |
-| `CORS_ORIGENS` | `http://localhost:5173` | Origens liberadas no `CorsFilter`, separadas por vírgula. Comparação exata, nunca `*`. |
+Variáveis **com valor padrão** (nenhuma guarda segredo):
+
+| Variável                | Padrão                  | Uso |
+|-------------------------|-------------------------|-----|
+| `PORT`                  | `8080`                  | Porta do servidor (`server.port=${PORT:8080}`). O Heroku define sozinho. |
+| `CORS_ORIGENS`          | `http://localhost:5173` | Origens liberadas no `CorsFilter`, separadas por vírgula. Comparação exata, nunca `*`. |
+| `JWT_EXPIRACAO_MINUTOS` | `60`                    | Validade do token do Zyra. |
+| `DB_POOL_MAX`           | `5`                     | Máximo de conexões do pool (ver "Configuração do banco"). |
 
 Regras do `CORS_ORIGENS`:
 
-- Em produção, usar `https` e **sem barra no final**: `https://zyra.vercel.app` (o `CorsFilter`
-  também remove a barra final de cada item, por segurança).
-- Liberar **só o domínio de produção** da Vercel. Os endereços de preview mudam a cada deploy e
-  ficam bloqueados de propósito.
+- Em produção, usar `https` e **sem barra no final**: `https://zyra-web-3d46d17d68ce.herokuapp.com` (o
+  `CorsFilter` também remove a barra final de cada item, por segurança).
+- No Terraform ele é um valor fixo, não uma referência ao app `zyra-web`: o front já depende da URL da API, e a
+  referência nos dois sentidos criaria um ciclo.
 - Deve bater com o domínio do frontend que usa o `VITE_API_URL` (ver `frontend/CLAUDE.md`).
 
-As variáveis do banco (`DB_URL`, `DB_USER`, `DB_PASSWORD`) continuam sem valor padrão e seguem a
-regra de credenciais do `CLAUDE.md` da raiz.
-
-Variáveis **sem valor padrão** além das do banco (sem elas, a aplicação não inicia):
+Variáveis **sem valor padrão** (sem elas, a aplicação não inicia), além das do banco:
 
 | Variável           | Segredo? | Uso |
 |--------------------|----------|-----|
+| `JWT_SECRET`       | **Sim**  | Chave HS256 que assina e confere os tokens do Zyra. Mínimo de 32 caracteres (o `SegurancaConfig` recusa subir com menos). Trocar o valor desloga todo mundo |
 | `GOOGLE_CLIENT_ID` | Não (o frontend usa o mesmo valor), mas fica fora do código | Client id do "Entrar com Google"; o `aud` do token do Google precisa ser igual a ele |
 | `RECAPTCHA_SECRET` | **Sim**: nunca em código, log, exemplo ou commit | Chave secreta (legacy secret key) do reCAPTCHA, usada só no `siteverify` |
+
+Variáveis **só da primeira subida** (lidas pelo `CriarAdminInicialRunner`):
+
+| Variável              | Segredo? | Uso |
+|-----------------------|----------|-----|
+| `ADMIN_EMAIL`         | Não      | E-mail do primeiro admin |
+| `ADMIN_SENHA_INICIAL` | **Sim**  | Senha inicial do primeiro admin |
+
+Se o admin ainda não existe, ele é criado ao iniciar; se já existe, o log avisa que as duas podem ser removidas.
+Por isso elas **não** estão no Terraform.
 
 ## Testes
 
